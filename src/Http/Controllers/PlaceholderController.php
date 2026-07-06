@@ -75,6 +75,7 @@ final class PlaceholderController extends AdminController
         $clients = [];
         $rows = [];
         $error = '';
+        $filter = $this->notificationViewFilter((string) ($_GET['filter'] ?? 'all'));
 
         try {
             $clients = (new ClientRepository())->all();
@@ -91,10 +92,11 @@ final class PlaceholderController extends AdminController
         $formToken = bin2hex(random_bytes(16));
         $_SESSION['notifications_form_token'] = $formToken;
         $actions = '<a class="btn notifications-add-button" href="/notifications?add=1"><span>+</span> Nova stavka</a>';
+        $counts = $this->notificationFilterCounts($rows);
         $this->renderPage(
             'Notifikacije',
             'Evidencija licenci, servisa i drugih stavki kojima istjece rok.',
-            $this->notificationsStableContent($clients, $rows, (string) ($_GET['add'] ?? '') === '1', $error, $formToken),
+            $this->notificationsStableContent($clients, $this->filterNotificationRows($rows, $filter), (string) ($_GET['add'] ?? '') === '1', $error, $formToken, $filter, $counts),
             'notifications',
             $actions,
             'notifications-page'
@@ -167,24 +169,48 @@ final class PlaceholderController extends AdminController
     /**
      * @param array<int, array<string, mixed>> $clients
      * @param array<int, array<string, mixed>> $rows
+     * @param array{all:int, active:int, expired:int, upcoming:int} $counts
      */
-    private function notificationsStableContent(array $clients, array $rows, bool $showForm, string $error, string $formToken): string
+    private function notificationsStableContent(array $clients, array $rows, bool $showForm, string $error, string $formToken, string $filter, array $counts): string
     {
+        $tabs = [
+            'all' => 'Sve',
+            'active' => 'Aktivne',
+            'expired' => 'Istekle',
+            'upcoming' => 'U 30 dana',
+        ];
+
         ob_start();
         ?>
         <style>
             .notifications-page{max-width:1100px}
             .notifications-add-button{background:#111;color:#fff;border-radius:7px;height:40px}
             .notifications-shell{display:grid;gap:16px}
+            .notifications-tabs{display:flex;gap:8px;flex-wrap:wrap}
+            .notifications-tab{height:36px;display:inline-flex;align-items:center;gap:8px;padding:0 13px;border:1px solid #dce5f0;border-radius:999px;background:#fff;color:#243a5d;font-weight:800;font-size:13px}
+            .notifications-tab:hover{border-color:#b8c8dd;background:#f8fbff}
+            .notifications-tab.active{background:#111;color:#fff;border-color:#111}
+            .notifications-tab span{min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:#edf3fb;color:#324763;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+            .notifications-tab.active span{background:rgba(255,255,255,.18);color:#fff}
             .notifications-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:18px}
             .notifications-form label{display:block;margin-bottom:7px;font-size:13px;font-weight:800;color:#243a5d}
             .notifications-form textarea{grid-column:1/-1;min-height:92px}
             .notifications-form-actions{grid-column:1/-1;display:flex;gap:10px}
             .notifications-list{display:grid;gap:10px}
             .notification-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:14px 16px;border:1px solid #dde6f1;border-radius:12px;background:#fff}
+            .notification-row.expired{border-color:#fecaca;background:#fff7f7}
+            .notification-row.upcoming{border-color:#fde68a;background:#fffdf5}
+            .notification-row.inactive{opacity:.74}
             .notification-row strong{display:block;color:#10233f;font-size:15px}
             .notification-row small{display:block;color:#6f7f97;margin-top:4px}
+            .notification-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+            .notification-pill{height:24px;display:inline-flex;align-items:center;padding:0 9px;border-radius:999px;background:#edf3fb;color:#324763;font-weight:800;font-size:11px}
+            .notification-pill.expired{background:#fee2e2;color:#b91c1c}
+            .notification-pill.upcoming{background:#fef3c7;color:#92400e}
+            .notification-pill.inactive{background:#eef2f7;color:#64748b}
             .notification-date{height:30px;display:inline-flex;align-items:center;padding:0 10px;border-radius:999px;background:#fff4e4;color:#b66100;font-weight:800;font-size:12px;white-space:nowrap}
+            .notification-row.expired .notification-date{background:#fee2e2;color:#b91c1c}
+            .notification-row.future .notification-date{background:#eaf3ff;color:#1d4ed8}
             .notification-delete button{border:0;background:transparent;color:#bcc7d8;cursor:pointer;padding:4px 6px}
             .notification-delete button:hover{color:#e74b4b}
             .notifications-empty,.notifications-error{padding:18px;color:#6f7f97}
@@ -196,6 +222,15 @@ final class PlaceholderController extends AdminController
             <?php if ($error !== ''): ?>
                 <section class="panel notifications-error"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></section>
             <?php endif; ?>
+
+            <nav class="notifications-tabs" aria-label="Filter notifikacija">
+                <?php foreach ($tabs as $value => $label): ?>
+                    <a class="notifications-tab <?= $filter === $value ? 'active' : '' ?>" href="/notifications?filter=<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>">
+                        <?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?>
+                        <span><?= (int) ($counts[$value] ?? 0) ?></span>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
 
             <?php if ($showForm): ?>
                 <form class="panel notifications-form" method="post" action="/notifications">
@@ -240,17 +275,24 @@ final class PlaceholderController extends AdminController
 
             <section class="notifications-list">
                 <?php if ($rows === [] && $error === ''): ?>
-                    <div class="panel notifications-empty">Nema unesenih stavki isteka.</div>
+                    <div class="panel notifications-empty">Nema stavki za odabrani prikaz.</div>
                 <?php endif; ?>
 
                 <?php foreach ($rows as $row): ?>
-                    <article class="notification-row">
+                    <?php $state = $this->notificationState($row); ?>
+                    <article class="notification-row <?= htmlspecialchars($state['class'], ENT_QUOTES, 'UTF-8') ?>">
                         <div>
                             <strong><?= htmlspecialchars((string) ($row['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
                             <small><?= htmlspecialchars((string) ($row['item_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></small>
                             <?php if (trim((string) ($row['note'] ?? '')) !== ''): ?>
                                 <small><?= htmlspecialchars((string) $row['note'], ENT_QUOTES, 'UTF-8') ?></small>
                             <?php endif; ?>
+                            <div class="notification-meta">
+                                <span class="notification-pill <?= htmlspecialchars($state['pill_class'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($state['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <?php if ((int) ($row['active'] ?? 1) !== 1): ?>
+                                    <span class="notification-pill inactive">Neaktivno</span>
+                                <?php endif; ?>
+                            </div>
                         </div>
                         <span class="notification-date"><?= htmlspecialchars($this->formatDate((string) ($row['expires_on'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
                         <form method="post" action="/notifications/delete" class="notification-delete" onsubmit="return confirm('Obrisati ovu stavku?')">
@@ -264,6 +306,116 @@ final class PlaceholderController extends AdminController
         <?php
 
         return (string) ob_get_clean();
+    }
+
+    private function notificationViewFilter(string $filter): string
+    {
+        return in_array($filter, ['all', 'active', 'expired', 'upcoming'], true) ? $filter : 'all';
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private function filterNotificationRows(array $rows, string $filter): array
+    {
+        if ($filter === 'all') {
+            return $rows;
+        }
+
+        return array_values(array_filter($rows, function (array $row) use ($filter): bool {
+            $timing = $this->notificationTiming($row);
+
+            if ($filter === 'active') {
+                return (int) ($row['active'] ?? 1) === 1 && $timing !== 'expired';
+            }
+
+            return $timing === $filter;
+        }));
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @return array{all:int, active:int, expired:int, upcoming:int}
+     */
+    private function notificationFilterCounts(array $rows): array
+    {
+        $counts = ['all' => count($rows), 'active' => 0, 'expired' => 0, 'upcoming' => 0];
+
+        foreach ($rows as $row) {
+            $timing = $this->notificationTiming($row);
+            if ((int) ($row['active'] ?? 1) === 1 && $timing !== 'expired') {
+                $counts['active']++;
+            }
+            if ($timing === 'expired') {
+                $counts['expired']++;
+            }
+            if ($timing === 'upcoming') {
+                $counts['upcoming']++;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{class:string, pill_class:string, label:string}
+     */
+    private function notificationState(array $row): array
+    {
+        $timing = $this->notificationTiming($row);
+        $inactive = (int) ($row['active'] ?? 1) !== 1 ? ' inactive' : '';
+
+        return match ($timing) {
+            'expired' => ['class' => 'expired' . $inactive, 'pill_class' => 'expired', 'label' => 'Isteklo'],
+            'upcoming' => ['class' => 'upcoming' . $inactive, 'pill_class' => 'upcoming', 'label' => $this->expiresToday($row) ? 'Istice danas' : 'U 30 dana'],
+            'future' => ['class' => 'future' . $inactive, 'pill_class' => '', 'label' => 'Buduce'],
+            default => ['class' => trim($inactive), 'pill_class' => '', 'label' => 'Bez datuma'],
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function notificationTiming(array $row): string
+    {
+        $expiresOn = $this->notificationDate($row);
+        if (!$expiresOn instanceof \DateTimeImmutable) {
+            return 'unknown';
+        }
+
+        $today = new \DateTimeImmutable('today');
+        $limit = $today->modify('+30 days');
+
+        if ($expiresOn < $today) {
+            return 'expired';
+        }
+        if ($expiresOn <= $limit) {
+            return 'upcoming';
+        }
+
+        return 'future';
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function expiresToday(array $row): bool
+    {
+        $expiresOn = $this->notificationDate($row);
+
+        return $expiresOn instanceof \DateTimeImmutable && $expiresOn == new \DateTimeImmutable('today');
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     */
+    private function notificationDate(array $row): ?\DateTimeImmutable
+    {
+        $expiresOn = \DateTimeImmutable::createFromFormat('Y-m-d', (string) ($row['expires_on'] ?? ''));
+
+        return $expiresOn instanceof \DateTimeImmutable ? $expiresOn->setTime(0, 0) : null;
     }
 
     private function reportsContent(array $clients, array $data, string $period, string $range, int $clientId, bool $billedOnly): string

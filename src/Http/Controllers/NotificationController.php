@@ -12,27 +12,38 @@ final class NotificationController extends AdminController
     {
         $this->requireAdmin();
 
-        $clients = (new ClientRepository())->all();
-        $repository = new NotificationRepository();
-        $clientFilter = (int) ($_GET['client_id'] ?? 0);
-        $severityFilter = (string) ($_GET['severity'] ?? 'all');
-        $activeFilter = (string) ($_GET['active'] ?? '1');
-        $notifications = $this->filterNotifications($repository->all(), $clientFilter, $severityFilter, $activeFilter);
-        $upcoming = $this->filterNotifications($repository->upcoming(30), $clientFilter, $severityFilter, $activeFilter);
-        $notifications = $this->sortByExpiry($notifications);
-        $upcoming = $this->sortByExpiry($upcoming);
-        $showForm = (string) ($_GET['add'] ?? '') === '1';
-        $editId = (int) ($_GET['edit'] ?? 0);
-        $editing = $editId > 0 ? $repository->find($editId) : null;
+        try {
+            $clients = (new ClientRepository())->all();
+            $repository = new NotificationRepository();
+            $clientFilter = (int) ($_GET['client_id'] ?? 0);
+            $severityFilter = (string) ($_GET['severity'] ?? 'all');
+            $activeFilter = (string) ($_GET['active'] ?? '1');
+            $notifications = $this->filterNotifications($repository->all(), $clientFilter, $severityFilter, $activeFilter);
+            $upcoming = $this->filterNotifications($repository->upcoming(30), $clientFilter, $severityFilter, $activeFilter);
+            $notifications = $this->sortByExpiry($notifications);
+            $upcoming = $this->sortByExpiry($upcoming);
+            $showForm = (string) ($_GET['add'] ?? '') === '1';
+            $editId = (int) ($_GET['edit'] ?? 0);
+            $editing = $editId > 0 ? $repository->find($editId) : null;
 
-        $this->renderPage(
-            'Notifikacije',
-            'Evidencija stavki kojima istječe rok, poput licenci, domena, servisa i ugovora.',
-            $this->content($clients, $notifications, $upcoming, $repository, $showForm, $editing, $clientFilter, $severityFilter, $activeFilter),
-            'notifications',
-            '<a class="btn notifications-add-button" href="/notifications?add=1"><span>+</span> Nova stavka</a>',
-            'notifications-page'
-        );
+            $this->renderPage(
+                'Notifikacije',
+                'Evidencija stavki kojima istječe rok, poput licenci, domena, servisa i ugovora.',
+                $this->content($clients, $notifications, $upcoming, $repository, $showForm, $editing, $clientFilter, $severityFilter, $activeFilter),
+                'notifications',
+                '<a class="btn notifications-add-button" href="/notifications?add=1"><span>+</span> Nova stavka</a>',
+                'notifications-page'
+            );
+        } catch (\Throwable) {
+            $this->renderPage(
+                'Notifikacije',
+                'Evidencija stavki kojima istječe rok, poput licenci, domena, servisa i ugovora.',
+                '<section class="panel pad"><div class="muted">Stranica trenutno ne može učitati podatke. Provjerite log i pokušajte ponovno.</div></section>',
+                'notifications',
+                '<a class="btn notifications-add-button" href="/notifications?add=1"><span>+</span> Nova stavka</a>',
+                'notifications-page'
+            );
+        }
     }
 
     public function store(): void

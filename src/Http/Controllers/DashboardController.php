@@ -122,7 +122,6 @@ final class DashboardController extends AdminController
             'tasks' => $this->pendingTasks(),
             'upcoming_notifications' => $this->upcomingNotifications($notifications),
             'urgent_notifications' => $this->urgentNotifications($notifications),
-            'notification_summary' => $this->notificationSummary($notifications),
         ];
     }
 
@@ -140,12 +139,6 @@ final class DashboardController extends AdminController
             .dashboard-page .hero h1{font-size:30px;font-weight:850;letter-spacing:-.035em}
             .dashboard-page .hero p{font-size:15px;color:#6f7f97}
             .dashboard-shell{display:grid;gap:28px}
-            .dash-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:14px}
-            .dash-summary-item{padding:16px 18px;border:1px solid #e6ecf4;border-radius:16px;background:linear-gradient(180deg,#fff 0,#fbfdff 100%)}
-            .dash-summary-item .label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6f7f97;font-weight:800}
-            .dash-summary-item .value{margin-top:8px;font-size:26px;font-weight:900;letter-spacing:-.04em;color:#061a3b}
-            .dash-summary-item.urgent{border-color:#ffb4b4;background:linear-gradient(180deg,#fff5f5 0,#fff 100%)}
-            .dash-summary-item.urgent .value{color:#b91c1c}
             .dash-filter{padding:20px 18px;display:grid;grid-template-columns:160px 210px 1fr;gap:18px;align-items:center}
             .dash-field label{display:block;margin:0 0 8px;color:#17233d;font-weight:800;font-size:13px}
             .dash-field select{height:38px;border-radius:7px;font-size:14px;padding:8px 12px}
@@ -207,26 +200,11 @@ final class DashboardController extends AdminController
             .dash-task-flag{color:#cbd7e7;font-size:14px}
             .dash-task-flag.hot{color:#ff2c3a}
             .dash-task-client{text-align:right;color:#8a98b0;font-size:13px}
-            @media (max-width:1080px){.dash-summary,.dash-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-filter{grid-template-columns:1fr 1fr}.dash-period-label{justify-self:start}.dash-contract-row,.dash-expiry{grid-template-columns:1fr}.dash-card.compact{width:auto}}
-            @media (max-width:760px){.dash-summary,.dash-filter,.dash-stats{grid-template-columns:1fr}.dash-task-row{grid-template-columns:18px 18px 1fr}.dash-task-client{grid-column:3;text-align:left}.dash-card{min-height:auto}}
+            @media (max-width:1080px){.dash-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-filter{grid-template-columns:1fr 1fr}.dash-period-label{justify-self:start}.dash-contract-row,.dash-expiry{grid-template-columns:1fr}.dash-card.compact{width:auto}}
+            @media (max-width:760px){.dash-filter,.dash-stats{grid-template-columns:1fr}.dash-task-row{grid-template-columns:18px 18px 1fr}.dash-task-client{grid-column:3;text-align:left}.dash-card{min-height:auto}}
         </style>
 
         <div class="dashboard-shell">
-            <section class="panel dash-summary">
-                <div class="dash-summary-item">
-                    <div class="label">Aktivne stavke</div>
-                    <div class="value"><?= (int) ($stats['notification_summary']['active'] ?? 0) ?></div>
-                </div>
-                <div class="dash-summary-item urgent">
-                    <div class="label">Urgentno</div>
-                    <div class="value"><?= (int) ($stats['notification_summary']['urgent'] ?? 0) ?></div>
-                </div>
-                <div class="dash-summary-item">
-                    <div class="label">U 30 dana</div>
-                    <div class="value"><?= (int) ($stats['notification_summary']['upcoming'] ?? 0) ?></div>
-                </div>
-            </section>
-
             <form class="panel dash-filter" method="get" action="/" data-dashboard-filter>
                 <div class="dash-field">
                     <label>Period</label>
@@ -609,39 +587,6 @@ final class DashboardController extends AdminController
         }
 
         return $count;
-    }
-
-    /**
-     * @param array<int, array<string, mixed>> $notifications
-     * @return array{active:int, urgent:int, upcoming:int}
-     */
-    private function notificationSummary(array $notifications): array
-    {
-        $today = new \DateTimeImmutable('today');
-        $limit = $today->modify('+30 days');
-        $tomorrow = $today->modify('+1 day');
-        $summary = ['active' => 0, 'urgent' => 0, 'upcoming' => 0];
-
-        foreach ($notifications as $notification) {
-            if ((int) ($notification['active'] ?? 1) !== 1) {
-                continue;
-            }
-
-            $summary['active']++;
-            $expiresOn = \DateTimeImmutable::createFromFormat('Y-m-d', (string) ($notification['expires_on'] ?? ''));
-            if (!$expiresOn instanceof \DateTimeImmutable) {
-                continue;
-            }
-
-            if ($expiresOn >= $today && $expiresOn <= $limit) {
-                $summary['upcoming']++;
-            }
-            if ($expiresOn >= $today && $expiresOn <= $tomorrow) {
-                $summary['urgent']++;
-            }
-        }
-
-        return $summary;
     }
 
     /**

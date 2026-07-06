@@ -110,7 +110,7 @@ final class ClientTaskController extends AdminController
             .todo-date{text-align:right;color:#c2ccda;font-size:11px}
             .todo-delete{border:0;background:transparent;color:#d6deea;cursor:pointer;font-size:13px;padding:4px}
             .todo-delete:hover{color:#e74b4b}
-            .todo-add{border-top:1px solid #f0f3f8;margin-top:4px;padding-top:6px}
+            .todo-add{border-bottom:1px solid #f0f3f8;margin-bottom:6px;padding-bottom:6px}
             .todo-add summary{list-style:none;cursor:pointer;color:#9aa9bd;font-size:12px;padding:7px 0}
             .todo-add summary::-webkit-details-marker{display:none}
             .todo-add-form{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:center;padding:4px 0 8px}
@@ -157,6 +157,19 @@ final class ClientTaskController extends AdminController
                         <div class="todo-progress"><span style="width:<?= $progress ?>%"></span></div>
                     </div>
                     <div class="todo-items">
+                        <details class="todo-add">
+                            <summary>+ Dodaj zadatak</summary>
+                            <form method="post" action="/tasks" class="todo-add-form">
+                                <input type="hidden" name="client_id" value="<?= (int) $client['id'] ?>">
+                                <input class="input" name="title" required placeholder="Upiši novi zadatak...">
+                                <select class="input" name="priority">
+                                    <option value="normal">Normalno</option>
+                                    <option value="high">Hitno</option>
+                                    <option value="low">Nisko</option>
+                                </select>
+                                <button class="btn" type="submit">Dodaj</button>
+                            </form>
+                        </details>
                         <?php if ($clientTasks === []): ?>
                             <div class="todo-empty">Nema zadataka za odabrani filter.</div>
                         <?php endif; ?>
@@ -178,19 +191,6 @@ final class ClientTaskController extends AdminController
                                 </form>
                             </div>
                         <?php endforeach; ?>
-                        <details class="todo-add">
-                            <summary>+ Dodaj zadatak</summary>
-                            <form method="post" action="/tasks" class="todo-add-form">
-                                <input type="hidden" name="client_id" value="<?= (int) $client['id'] ?>">
-                                <input class="input" name="title" required placeholder="Upiši novi zadatak...">
-                                <select class="input" name="priority">
-                                    <option value="normal">Normalno</option>
-                                    <option value="high">Hitno</option>
-                                    <option value="low">Nisko</option>
-                                </select>
-                                <button class="btn" type="submit">Dodaj</button>
-                            </form>
-                        </details>
                     </div>
                 </article>
             <?php endforeach; ?>

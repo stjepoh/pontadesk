@@ -20,7 +20,7 @@ final class ClientTaskRepository
                 'SELECT client_tasks.*, clients.name AS client_name
                  FROM client_tasks
                  INNER JOIN clients ON clients.id = client_tasks.client_id
-                 ORDER BY clients.name ASC, client_tasks.done ASC, client_tasks.created_at ASC, client_tasks.id ASC'
+                 ORDER BY clients.name ASC, client_tasks.done ASC, client_tasks.created_at DESC, client_tasks.id DESC'
             )
             ->fetchAll();
     }

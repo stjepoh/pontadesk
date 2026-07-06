@@ -18,16 +18,20 @@ final class NotificationRepository
             return $this->allFromExport();
         }
 
-        $this->ensureTable();
+        try {
+            $this->ensureTable();
 
-        return Connection::pdo()
-            ->query(
-                'SELECT expiry_notifications.*, clients.name AS client_name
-                 FROM expiry_notifications
-                 INNER JOIN clients ON clients.id = expiry_notifications.client_id
-                 ORDER BY expiry_notifications.expires_on ASC, clients.name ASC, expiry_notifications.id DESC'
-            )
-            ->fetchAll();
+            return Connection::pdo()
+                ->query(
+                    'SELECT expiry_notifications.*, clients.name AS client_name
+                     FROM expiry_notifications
+                     INNER JOIN clients ON clients.id = expiry_notifications.client_id
+                     ORDER BY expiry_notifications.expires_on ASC, clients.name ASC, expiry_notifications.id DESC'
+                )
+                ->fetchAll();
+        } catch (\Throwable) {
+            return $this->allFromExport();
+        }
     }
 
     /**
@@ -50,21 +54,25 @@ final class NotificationRepository
             throw new \RuntimeException('Database not configured.');
         }
 
-        $this->ensureTable();
+        try {
+            $this->ensureTable();
 
-        $stmt = Connection::pdo()->prepare(
-            'INSERT INTO expiry_notifications (client_id, item_name, expires_on, note, severity, remind_days, active)
-             VALUES (:client_id, :item_name, :expires_on, :note, :severity, :remind_days, :active)'
-        );
-        $stmt->execute([
-            'client_id' => (int) $data['client_id'],
-            'item_name' => (string) $data['item_name'],
-            'expires_on' => (string) $data['expires_on'],
-            'note' => $data['note'] !== '' ? (string) $data['note'] : null,
-            'severity' => $this->validSeverity((string) ($data['severity'] ?? 'normal')),
-            'remind_days' => max(0, (int) ($data['remind_days'] ?? 30)),
-            'active' => !empty($data['active']) ? 1 : 0,
-        ]);
+            $stmt = Connection::pdo()->prepare(
+                'INSERT INTO expiry_notifications (client_id, item_name, expires_on, note, severity, remind_days, active)
+                 VALUES (:client_id, :item_name, :expires_on, :note, :severity, :remind_days, :active)'
+            );
+            $stmt->execute([
+                'client_id' => (int) $data['client_id'],
+                'item_name' => (string) $data['item_name'],
+                'expires_on' => (string) $data['expires_on'],
+                'note' => $data['note'] !== '' ? (string) $data['note'] : null,
+                'severity' => $this->validSeverity((string) ($data['severity'] ?? 'normal')),
+                'remind_days' => max(0, (int) ($data['remind_days'] ?? 30)),
+                'active' => !empty($data['active']) ? 1 : 0,
+            ]);
+        } catch (\Throwable $e) {
+            throw new \RuntimeException('Ne mogu spremiti stavku isteka.', 0, $e);
+        }
     }
 
     public function update(int $id, array $data): void
@@ -73,29 +81,33 @@ final class NotificationRepository
             throw new \RuntimeException('Database not configured.');
         }
 
-        $this->ensureTable();
+        try {
+            $this->ensureTable();
 
-        $stmt = Connection::pdo()->prepare(
-            'UPDATE expiry_notifications
-             SET client_id = :client_id,
-                 item_name = :item_name,
-                 expires_on = :expires_on,
-                 note = :note,
-                 severity = :severity,
-                 remind_days = :remind_days,
-                 active = :active
-             WHERE id = :id'
-        );
-        $stmt->execute([
-            'id' => $id,
-            'client_id' => (int) $data['client_id'],
-            'item_name' => (string) $data['item_name'],
-            'expires_on' => (string) $data['expires_on'],
-            'note' => $data['note'] !== '' ? (string) $data['note'] : null,
-            'severity' => $this->validSeverity((string) ($data['severity'] ?? 'normal')),
-            'remind_days' => max(0, (int) ($data['remind_days'] ?? 30)),
-            'active' => !empty($data['active']) ? 1 : 0,
-        ]);
+            $stmt = Connection::pdo()->prepare(
+                'UPDATE expiry_notifications
+                 SET client_id = :client_id,
+                     item_name = :item_name,
+                     expires_on = :expires_on,
+                     note = :note,
+                     severity = :severity,
+                     remind_days = :remind_days,
+                     active = :active
+                 WHERE id = :id'
+            );
+            $stmt->execute([
+                'id' => $id,
+                'client_id' => (int) $data['client_id'],
+                'item_name' => (string) $data['item_name'],
+                'expires_on' => (string) $data['expires_on'],
+                'note' => $data['note'] !== '' ? (string) $data['note'] : null,
+                'severity' => $this->validSeverity((string) ($data['severity'] ?? 'normal')),
+                'remind_days' => max(0, (int) ($data['remind_days'] ?? 30)),
+                'active' => !empty($data['active']) ? 1 : 0,
+            ]);
+        } catch (\Throwable $e) {
+            throw new \RuntimeException('Ne mogu ažurirati stavku isteka.', 0, $e);
+        }
     }
 
     public function find(int $id): ?array
@@ -109,17 +121,21 @@ final class NotificationRepository
             return null;
         }
 
-        $this->ensureTable();
-        $stmt = Connection::pdo()->prepare(
-            'SELECT expiry_notifications.*, clients.name AS client_name
-             FROM expiry_notifications
-             INNER JOIN clients ON clients.id = expiry_notifications.client_id
-             WHERE expiry_notifications.id = :id
-             LIMIT 1'
-        );
-        $stmt->execute(['id' => $id]);
-        $row = $stmt->fetch();
-        return $row ?: null;
+        try {
+            $this->ensureTable();
+            $stmt = Connection::pdo()->prepare(
+                'SELECT expiry_notifications.*, clients.name AS client_name
+                 FROM expiry_notifications
+                 INNER JOIN clients ON clients.id = expiry_notifications.client_id
+                 WHERE expiry_notifications.id = :id
+                 LIMIT 1'
+            );
+            $stmt->execute(['id' => $id]);
+            $row = $stmt->fetch();
+            return $row ?: null;
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public function delete(int $id): void
@@ -128,9 +144,13 @@ final class NotificationRepository
             throw new \RuntimeException('Database not configured.');
         }
 
-        $this->ensureTable();
-        $stmt = Connection::pdo()->prepare('DELETE FROM expiry_notifications WHERE id = :id');
-        $stmt->execute(['id' => $id]);
+        try {
+            $this->ensureTable();
+            $stmt = Connection::pdo()->prepare('DELETE FROM expiry_notifications WHERE id = :id');
+            $stmt->execute(['id' => $id]);
+        } catch (\Throwable $e) {
+            throw new \RuntimeException('Ne mogu obrisati stavku isteka.', 0, $e);
+        }
     }
 
     /**

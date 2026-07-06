@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Database\Connection;
 use App\Repositories\ClientRepository;
 use App\Repositories\WorkLogRepository;
 
@@ -67,11 +68,190 @@ final class PlaceholderController extends AdminController
         $this->render('Notif.', 'notifications', 'U pripremi. Ovdje dolaze notifikacije i korisničke postavke.');
     }
 
+    public function notificationsStable(): void
+    {
+        $this->requireAdmin();
+
+        $clients = [];
+        $rows = [];
+        $error = '';
+
+        try {
+            $clients = (new ClientRepository())->all();
+            $rows = Connection::pdo()->query(
+                'SELECT expiry_notifications.*, clients.name AS client_name
+                 FROM expiry_notifications
+                 INNER JOIN clients ON clients.id = expiry_notifications.client_id
+                 ORDER BY expiry_notifications.active DESC, expiry_notifications.expires_on ASC, clients.name ASC'
+            )->fetchAll();
+        } catch (\Throwable) {
+            $error = 'Notifikacije trenutno nije moguce ucitati. Provjerite produkcijski PHP log.';
+        }
+
+        $actions = '<a class="btn notifications-add-button" href="/notifications?add=1"><span>+</span> Nova stavka</a>';
+        $this->renderPage(
+            'Notifikacije',
+            'Evidencija licenci, servisa i drugih stavki kojima istjece rok.',
+            $this->notificationsStableContent($clients, $rows, (string) ($_GET['add'] ?? '') === '1', $error),
+            'notifications',
+            $actions,
+            'notifications-page'
+        );
+    }
+
+    public function notificationsStableStore(): void
+    {
+        $this->requireAdmin();
+
+        $clientId = (int) ($_POST['client_id'] ?? 0);
+        $itemName = trim((string) ($_POST['item_name'] ?? ''));
+        $expiresOn = $this->normalizeDate((string) ($_POST['expires_on'] ?? ''));
+
+        if ($clientId > 0 && $itemName !== '' && $expiresOn !== '') {
+            try {
+                $stmt = Connection::pdo()->prepare(
+                    'INSERT INTO expiry_notifications (client_id, item_name, expires_on, note, severity, remind_days, active)
+                     VALUES (:client_id, :item_name, :expires_on, :note, :severity, :remind_days, 1)'
+                );
+                $stmt->execute([
+                    'client_id' => $clientId,
+                    'item_name' => $itemName,
+                    'expires_on' => $expiresOn,
+                    'note' => trim((string) ($_POST['note'] ?? '')) ?: null,
+                    'severity' => (string) ($_POST['severity'] ?? 'normal'),
+                    'remind_days' => max(0, (int) ($_POST['remind_days'] ?? 30)),
+                ]);
+            } catch (\Throwable) {
+                // Keep the page reachable even if a production DB permission changes.
+            }
+        }
+
+        $this->redirect('/notifications');
+    }
+
+    public function notificationsStableDelete(): void
+    {
+        $this->requireAdmin();
+
+        $id = (int) ($_POST['id'] ?? 0);
+        if ($id > 0) {
+            try {
+                $stmt = Connection::pdo()->prepare('DELETE FROM expiry_notifications WHERE id = :id');
+                $stmt->execute(['id' => $id]);
+            } catch (\Throwable) {
+                // Deletes are best-effort; the page itself should stay reachable.
+            }
+        }
+
+        $this->redirect('/notifications');
+    }
+
     private function render(string $title, string $active, string $message): void
     {
         $this->requireAdmin();
         $content = '<section class="panel pad"><div class="muted">' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</div></section>';
         $this->renderPage($title, 'Ova sekcija još se razvija.', $content, $active);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $clients
+     * @param array<int, array<string, mixed>> $rows
+     */
+    private function notificationsStableContent(array $clients, array $rows, bool $showForm, string $error): string
+    {
+        ob_start();
+        ?>
+        <style>
+            .notifications-page{max-width:1100px}
+            .notifications-add-button{background:#111;color:#fff;border-radius:7px;height:40px}
+            .notifications-shell{display:grid;gap:16px}
+            .notifications-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:18px}
+            .notifications-form label{display:block;margin-bottom:7px;font-size:13px;font-weight:800;color:#243a5d}
+            .notifications-form textarea{grid-column:1/-1;min-height:92px}
+            .notifications-form-actions{grid-column:1/-1;display:flex;gap:10px}
+            .notifications-list{display:grid;gap:10px}
+            .notification-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:14px 16px;border:1px solid #dde6f1;border-radius:12px;background:#fff}
+            .notification-row strong{display:block;color:#10233f;font-size:15px}
+            .notification-row small{display:block;color:#6f7f97;margin-top:4px}
+            .notification-date{height:30px;display:inline-flex;align-items:center;padding:0 10px;border-radius:999px;background:#fff4e4;color:#b66100;font-weight:800;font-size:12px;white-space:nowrap}
+            .notification-delete button{border:0;background:transparent;color:#bcc7d8;cursor:pointer;padding:4px 6px}
+            .notification-delete button:hover{color:#e74b4b}
+            .notifications-empty,.notifications-error{padding:18px;color:#6f7f97}
+            .notifications-error{color:#b91c1c}
+            @media (max-width:760px){.notifications-form,.notification-row{grid-template-columns:1fr}.notifications-form-actions{display:grid}.notification-date{justify-content:center}}
+        </style>
+
+        <div class="notifications-shell">
+            <?php if ($error !== ''): ?>
+                <section class="panel notifications-error"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></section>
+            <?php endif; ?>
+
+            <?php if ($showForm): ?>
+                <form class="panel notifications-form" method="post" action="/notifications">
+                    <div>
+                        <label>Klijent</label>
+                        <select class="input" name="client_id" required>
+                            <option value="">Odaberi klijenta</option>
+                            <?php foreach ($clients as $client): ?>
+                                <option value="<?= (int) ($client['id'] ?? 0) ?>"><?= htmlspecialchars((string) ($client['name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Sto istjece</label>
+                        <input class="input" name="item_name" required placeholder="Npr. Bitdefender licenca">
+                    </div>
+                    <div>
+                        <label>Datum isteka</label>
+                        <?= $this->dateField('expires_on', null, true) ?>
+                    </div>
+                    <div>
+                        <label>Podsjetnik prije</label>
+                        <input class="input" type="number" name="remind_days" min="0" max="365" value="30">
+                    </div>
+                    <div>
+                        <label>Vaznost</label>
+                        <select class="input" name="severity">
+                            <option value="normal">Normalno</option>
+                            <option value="high">Vazno</option>
+                            <option value="critical">Kriticno</option>
+                            <option value="low">Nisko</option>
+                        </select>
+                    </div>
+                    <textarea class="input" name="note" placeholder="Napomena..."></textarea>
+                    <div class="notifications-form-actions">
+                        <button class="btn" type="submit">Spremi</button>
+                        <a class="btn secondary" href="/notifications">Odustani</a>
+                    </div>
+                </form>
+            <?php endif; ?>
+
+            <section class="notifications-list">
+                <?php if ($rows === [] && $error === ''): ?>
+                    <div class="panel notifications-empty">Nema unesenih stavki isteka.</div>
+                <?php endif; ?>
+
+                <?php foreach ($rows as $row): ?>
+                    <article class="notification-row">
+                        <div>
+                            <strong><?= htmlspecialchars((string) ($row['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
+                            <small><?= htmlspecialchars((string) ($row['item_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></small>
+                            <?php if (trim((string) ($row['note'] ?? '')) !== ''): ?>
+                                <small><?= htmlspecialchars((string) $row['note'], ENT_QUOTES, 'UTF-8') ?></small>
+                            <?php endif; ?>
+                        </div>
+                        <span class="notification-date"><?= htmlspecialchars($this->formatDate((string) ($row['expires_on'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
+                        <form method="post" action="/notifications/delete" class="notification-delete" onsubmit="return confirm('Obrisati ovu stavku?')">
+                            <input type="hidden" name="id" value="<?= (int) ($row['id'] ?? 0) ?>">
+                            <button type="submit">Obrisi</button>
+                        </form>
+                    </article>
+                <?php endforeach; ?>
+            </section>
+        </div>
+        <?php
+
+        return (string) ob_get_clean();
     }
 
     private function reportsContent(array $clients, array $data, string $period, string $range, int $clientId, bool $billedOnly): string

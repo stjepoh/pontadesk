@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 use App\Database\Connection;
 use App\Repositories\ClientRepository;
 use App\Repositories\ContractRepository;
+use App\Repositories\NotificationRepository;
 use App\Repositories\WorkLogRepository;
 use Throwable;
 
@@ -22,7 +23,8 @@ final class DashboardController extends AdminController
         $period = (string) ($_GET['period'] ?? 'month');
         $selectedMonth = (string) ($_GET['month'] ?? date('Y-m'));
         $filteredLogs = $this->filterLogs($workLogs, $period, $selectedMonth);
-        $stats = $this->buildStats($clients, $contracts, $filteredLogs);
+        $notifications = (new NotificationRepository())->upcoming(30);
+        $stats = $this->buildStats($clients, $contracts, $filteredLogs, $notifications);
         $monthOptions = $this->monthOptions($workLogs, $selectedMonth);
 
         $this->renderPage(
@@ -41,7 +43,7 @@ final class DashboardController extends AdminController
      * @param array<int, array<string, mixed>> $logs
      * @return array<string, mixed>
      */
-    private function buildStats(array $clients, array $contracts, array $logs): array
+    private function buildStats(array $clients, array $contracts, array $logs, array $notifications = []): array
     {
         $clientRates = [];
         foreach ($clients as $client) {
@@ -118,6 +120,9 @@ final class DashboardController extends AdminController
             'maintenance_value' => $maintenanceValue,
             'expiring_contracts' => $this->expiringContracts($contracts),
             'tasks' => $this->pendingTasks(),
+            'upcoming_notifications' => $this->upcomingNotifications($notifications),
+            'urgent_notifications' => $this->urgentNotifications($notifications),
+            'notification_summary' => $this->notificationSummary($notifications),
         ];
     }
 
@@ -135,6 +140,12 @@ final class DashboardController extends AdminController
             .dashboard-page .hero h1{font-size:30px;font-weight:850;letter-spacing:-.035em}
             .dashboard-page .hero p{font-size:15px;color:#6f7f97}
             .dashboard-shell{display:grid;gap:28px}
+            .dash-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:14px}
+            .dash-summary-item{padding:16px 18px;border:1px solid #e6ecf4;border-radius:16px;background:linear-gradient(180deg,#fff 0,#fbfdff 100%)}
+            .dash-summary-item .label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#6f7f97;font-weight:800}
+            .dash-summary-item .value{margin-top:8px;font-size:26px;font-weight:900;letter-spacing:-.04em;color:#061a3b}
+            .dash-summary-item.urgent{border-color:#ffb4b4;background:linear-gradient(180deg,#fff5f5 0,#fff 100%)}
+            .dash-summary-item.urgent .value{color:#b91c1c}
             .dash-filter{padding:20px 18px;display:grid;grid-template-columns:160px 210px 1fr;gap:18px;align-items:center}
             .dash-field label{display:block;margin:0 0 8px;color:#17233d;font-weight:800;font-size:13px}
             .dash-field select{height:38px;border-radius:7px;font-size:14px;padding:8px 12px}
@@ -175,6 +186,17 @@ final class DashboardController extends AdminController
             .dash-contract-alert-row strong{display:block;color:#7f1d1d;font-size:14px}
             .dash-contract-alert-row small{display:block;color:#991b1b;margin-top:3px;font-size:12px}
             .dash-contract-days{height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:999px;padding:0 11px;background:#dc2626;color:#fff;font-size:12px;font-weight:900;white-space:nowrap}
+            .dash-expiry{padding:24px 26px}
+            .dash-expiry-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:16px}
+            .dash-expiry-list{display:grid;gap:10px}
+            .dash-expiry-row{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid #e7edf6;border-radius:14px;background:#fbfdff}
+            .dash-expiry-row.urgent{border-color:#ffb4b4;background:linear-gradient(180deg,#fff5f5 0,#fff 100%);box-shadow:0 8px 18px rgba(220,38,38,.08)}
+            .dash-expiry-row strong{display:block;color:#0d1f3d;font-size:14px}
+            .dash-expiry-row span{display:block;color:#62738b;font-size:13px;margin-top:3px}
+            .dash-expiry-row.urgent .dash-expiry-date{background:#dc2626}
+            .dash-expiry-date{height:30px;display:inline-flex;align-items:center;justify-content:center;padding:0 11px;border-radius:999px;background:#f59e0b;color:#fff;font-size:12px;font-weight:900;white-space:nowrap}
+            .dash-urgent-badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-weight:900;margin-left:6px;vertical-align:middle}
+            .dash-expiry-empty{padding:8px 2px;color:#6f7f97;font-size:14px}
             .dash-tasks{padding:24px 26px}
             .dash-tasks-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
             .dash-tasks-title{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:850;color:#0d1f3d}
@@ -185,11 +207,26 @@ final class DashboardController extends AdminController
             .dash-task-flag{color:#cbd7e7;font-size:14px}
             .dash-task-flag.hot{color:#ff2c3a}
             .dash-task-client{text-align:right;color:#8a98b0;font-size:13px}
-            @media (max-width:1080px){.dash-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-filter{grid-template-columns:1fr 1fr}.dash-period-label{justify-self:start}.dash-contract-row{grid-template-columns:1fr}.dash-card.compact{width:auto}}
-            @media (max-width:760px){.dash-filter,.dash-stats{grid-template-columns:1fr}.dash-task-row{grid-template-columns:18px 18px 1fr}.dash-task-client{grid-column:3;text-align:left}.dash-card{min-height:auto}}
+            @media (max-width:1080px){.dash-summary,.dash-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-filter{grid-template-columns:1fr 1fr}.dash-period-label{justify-self:start}.dash-contract-row,.dash-expiry{grid-template-columns:1fr}.dash-card.compact{width:auto}}
+            @media (max-width:760px){.dash-summary,.dash-filter,.dash-stats{grid-template-columns:1fr}.dash-task-row{grid-template-columns:18px 18px 1fr}.dash-task-client{grid-column:3;text-align:left}.dash-card{min-height:auto}}
         </style>
 
         <div class="dashboard-shell">
+            <section class="panel dash-summary">
+                <div class="dash-summary-item">
+                    <div class="label">Aktivne stavke</div>
+                    <div class="value"><?= (int) ($stats['notification_summary']['active'] ?? 0) ?></div>
+                </div>
+                <div class="dash-summary-item urgent">
+                    <div class="label">Urgentno</div>
+                    <div class="value"><?= (int) ($stats['notification_summary']['urgent'] ?? 0) ?></div>
+                </div>
+                <div class="dash-summary-item">
+                    <div class="label">U 30 dana</div>
+                    <div class="value"><?= (int) ($stats['notification_summary']['upcoming'] ?? 0) ?></div>
+                </div>
+            </section>
+
             <form class="panel dash-filter" method="get" action="/" data-dashboard-filter>
                 <div class="dash-field">
                     <label>Period</label>
@@ -299,6 +336,32 @@ final class DashboardController extends AdminController
                         </div>
                     </article>
                 <?php endif; ?>
+            </section>
+
+            <section class="panel dash-expiry">
+                <div class="dash-expiry-head">
+                    <div>
+                        <div class="dash-tasks-title"><span>⏳</span> Stavke koje istječu kroz 30 dana</div>
+                        <div class="dash-contract-alert-sub">Prikaz naziva klijenta, što istječe i točan datum isteka.</div>
+                    </div>
+                    <a class="dash-tasks-link" href="/notifications">Sve notifikacije → <?php if (($stats['urgent_notifications'] ?? 0) > 0): ?><span class="dash-urgent-badge"><?= (int) $stats['urgent_notifications'] ?></span><?php endif; ?></a>
+                </div>
+                <div class="dash-expiry-list">
+                    <?php if (($stats['upcoming_notifications'] ?? []) === []): ?>
+                        <div class="dash-expiry-empty">Nema stavki koje istječu unutar sljedećih 30 dana.</div>
+                    <?php else: ?>
+                        <?php foreach ($stats['upcoming_notifications'] as $item): ?>
+                            <?php $urgent = (int) ($item['days_left'] ?? 0) <= 7; ?>
+                            <div class="dash-expiry-row <?= $urgent ? 'urgent' : '' ?>">
+                                <div>
+                                    <strong><?= htmlspecialchars((string) ($item['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <span><?= htmlspecialchars((string) ($item['item_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                </div>
+                                <div class="dash-expiry-date"><?= htmlspecialchars($this->formatDate((string) ($item['expires_on'] ?? '')), ENT_QUOTES, 'UTF-8') ?></div>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </div>
             </section>
 
             <section class="panel dash-tasks">
@@ -502,6 +565,83 @@ final class DashboardController extends AdminController
         usort($rows, static fn(array $a, array $b): int => ((int) $a['days_left'] <=> (int) $b['days_left']) ?: strcmp((string) ($a['client_name'] ?? ''), (string) ($b['client_name'] ?? '')));
 
         return array_slice($rows, 0, 6);
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $notifications
+     * @return array<int, array<string, mixed>>
+     */
+    private function upcomingNotifications(array $notifications): array
+    {
+        $today = new \DateTimeImmutable('today');
+        $limit = $today->modify('+30 days');
+        $rows = [];
+
+        foreach ($notifications as $notification) {
+            $expiresOn = \DateTimeImmutable::createFromFormat('Y-m-d', (string) ($notification['expires_on'] ?? ''));
+            if (!$expiresOn instanceof \DateTimeImmutable || $expiresOn < $today || $expiresOn > $limit) {
+                continue;
+            }
+
+            $notification['days_left'] = (int) $today->diff($expiresOn)->format('%a');
+            $rows[] = $notification;
+        }
+
+        usort($rows, static fn(array $a, array $b): int => ((int) ($a['days_left'] ?? 0) <=> (int) ($b['days_left'] ?? 0)) ?: strcmp((string) ($a['client_name'] ?? ''), (string) ($b['client_name'] ?? '')));
+
+        return $rows;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $notifications
+     */
+    private function urgentNotifications(array $notifications): int
+    {
+        $today = new \DateTimeImmutable('today');
+        $tomorrow = $today->modify('+1 day');
+        $count = 0;
+
+        foreach ($notifications as $notification) {
+            $expiresOn = \DateTimeImmutable::createFromFormat('Y-m-d', (string) ($notification['expires_on'] ?? ''));
+            if ($expiresOn instanceof \DateTimeImmutable && $expiresOn >= $today && $expiresOn <= $tomorrow) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $notifications
+     * @return array{active:int, urgent:int, upcoming:int}
+     */
+    private function notificationSummary(array $notifications): array
+    {
+        $today = new \DateTimeImmutable('today');
+        $limit = $today->modify('+30 days');
+        $tomorrow = $today->modify('+1 day');
+        $summary = ['active' => 0, 'urgent' => 0, 'upcoming' => 0];
+
+        foreach ($notifications as $notification) {
+            if ((int) ($notification['active'] ?? 1) !== 1) {
+                continue;
+            }
+
+            $summary['active']++;
+            $expiresOn = \DateTimeImmutable::createFromFormat('Y-m-d', (string) ($notification['expires_on'] ?? ''));
+            if (!$expiresOn instanceof \DateTimeImmutable) {
+                continue;
+            }
+
+            if ($expiresOn >= $today && $expiresOn <= $limit) {
+                $summary['upcoming']++;
+            }
+            if ($expiresOn >= $today && $expiresOn <= $tomorrow) {
+                $summary['urgent']++;
+            }
+        }
+
+        return $summary;
     }
 
     /**

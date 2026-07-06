@@ -66,7 +66,9 @@ $router->get('/notes', [App\Http\Controllers\ClientNoteController::class, 'index
 $router->get('/notes/client', [App\Http\Controllers\ClientNoteController::class, 'detail']);
 $router->post('/notes', [App\Http\Controllers\ClientNoteController::class, 'store']);
 $router->post('/notes/delete', [App\Http\Controllers\ClientNoteController::class, 'delete']);
-$router->get('/notifications', [App\Http\Controllers\PlaceholderController::class, 'notifications']);
+$router->get('/notifications', [App\Http\Controllers\NotificationController::class, 'index']);
+$router->post('/notifications', [App\Http\Controllers\NotificationController::class, 'store']);
+$router->post('/notifications/delete', [App\Http\Controllers\NotificationController::class, 'delete']);
 $router->get('/import-map', [App\Http\Controllers\ImportMapController::class, 'index']);
 $router->post('/import-map', [App\Http\Controllers\ImportMapController::class, 'store']);
 $router->get('/data-import', [App\Http\Controllers\DataImportController::class, 'index']);

@@ -142,3 +142,19 @@ CREATE TABLE notification_settings (
   created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+
+CREATE TABLE expiry_notifications (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  client_id BIGINT UNSIGNED NOT NULL,
+  item_name VARCHAR(191) NOT NULL,
+  expires_on DATE NOT NULL,
+  note TEXT NULL,
+  severity ENUM('low','normal','high','critical') NOT NULL DEFAULT 'normal',
+  remind_days INT UNSIGNED NOT NULL DEFAULT 30,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_expiry_notifications_client_id (client_id),
+  INDEX idx_expiry_notifications_expires_on (expires_on),
+  CONSTRAINT fk_expiry_notifications_client_id FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+);

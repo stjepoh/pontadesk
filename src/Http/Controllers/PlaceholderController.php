@@ -88,11 +88,13 @@ final class PlaceholderController extends AdminController
             $error = 'Notifikacije trenutno nije moguce ucitati. Provjerite produkcijski PHP log.';
         }
 
+        $formToken = bin2hex(random_bytes(16));
+        $_SESSION['notifications_form_token'] = $formToken;
         $actions = '<a class="btn notifications-add-button" href="/notifications?add=1"><span>+</span> Nova stavka</a>';
         $this->renderPage(
             'Notifikacije',
             'Evidencija licenci, servisa i drugih stavki kojima istjece rok.',
-            $this->notificationsStableContent($clients, $rows, (string) ($_GET['add'] ?? '') === '1', $error),
+            $this->notificationsStableContent($clients, $rows, (string) ($_GET['add'] ?? '') === '1', $error, $formToken),
             'notifications',
             $actions,
             'notifications-page'
@@ -106,8 +108,11 @@ final class PlaceholderController extends AdminController
         $clientId = (int) ($_POST['client_id'] ?? 0);
         $itemName = trim((string) ($_POST['item_name'] ?? ''));
         $expiresOn = $this->normalizeDate((string) ($_POST['expires_on'] ?? ''));
+        $token = (string) ($_POST['form_token'] ?? '');
+        $sessionToken = (string) ($_SESSION['notifications_form_token'] ?? '');
+        unset($_SESSION['notifications_form_token']);
 
-        if ($clientId > 0 && $itemName !== '' && $expiresOn !== '') {
+        if ($token !== '' && hash_equals($sessionToken, $token) && $clientId > 0 && $itemName !== '' && $expiresOn !== '') {
             try {
                 $stmt = Connection::pdo()->prepare(
                     'INSERT INTO expiry_notifications (client_id, item_name, expires_on, note, severity, remind_days, active)
@@ -146,6 +151,12 @@ final class PlaceholderController extends AdminController
         $this->redirect('/notifications');
     }
 
+    private function redirect(string $path): never
+    {
+        header('Location: ' . $path, true, 303);
+        exit;
+    }
+
     private function render(string $title, string $active, string $message): void
     {
         $this->requireAdmin();
@@ -157,7 +168,7 @@ final class PlaceholderController extends AdminController
      * @param array<int, array<string, mixed>> $clients
      * @param array<int, array<string, mixed>> $rows
      */
-    private function notificationsStableContent(array $clients, array $rows, bool $showForm, string $error): string
+    private function notificationsStableContent(array $clients, array $rows, bool $showForm, string $error, string $formToken): string
     {
         ob_start();
         ?>
@@ -188,6 +199,7 @@ final class PlaceholderController extends AdminController
 
             <?php if ($showForm): ?>
                 <form class="panel notifications-form" method="post" action="/notifications">
+                    <input type="hidden" name="form_token" value="<?= htmlspecialchars($formToken, ENT_QUOTES, 'UTF-8') ?>">
                     <div>
                         <label>Klijent</label>
                         <select class="input" name="client_id" required>

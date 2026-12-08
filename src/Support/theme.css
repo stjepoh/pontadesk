@@ -136,6 +136,22 @@
 .page .dash-breakdown summary { cursor: pointer; color: var(--lavender-ink); }
 .page .dash-list-row { gap: 6px; overflow-wrap: anywhere; }
 .page .dash-card-head { gap: 10px; }
+.page .dash-unbilled .section-title { margin-bottom: 8px; }
+.page .dash-unbilled-list { list-style: none; margin: 0; padding: 0; }
+.page .dash-unbilled-list li + li { border-top: 1px solid var(--line); }
+.page .dash-unbilled-list a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content minmax(8ch, max-content) auto;
+    align-items: center;
+    gap: clamp(6px, 2vw, 18px);
+    padding: 10px 6px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.page .dash-unbilled-list a:hover { background: var(--lavender); }
+.page .dash-unbilled-list a > :first-child { color: var(--lavender-ink); }
+.page .dash-unbilled-list strong { text-align: right; font-weight: 650; }
 .page .dash-card-head > div:last-child { min-width: 0; }
 .page .dash-money-split { flex-wrap: wrap; gap: 4px 10px; }
 .page .dash-icon { width: 30px; height: 30px; font-size: 15px; border-radius: 9px; flex-shrink: 0; }

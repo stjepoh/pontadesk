@@ -8,6 +8,7 @@ use App\Repositories\ClientRepository;
 use App\Repositories\ContractRepository;
 use App\Repositories\NotificationRepository;
 use App\Repositories\WorkLogRepository;
+use App\Support\WorkLogBilling;
 use Throwable;
 
 final class DashboardController extends AdminController
@@ -25,6 +26,7 @@ final class DashboardController extends AdminController
         $filteredLogs = $this->filterLogs($workLogs, $period, $selectedMonth);
         $notifications = (new NotificationRepository())->upcoming(30);
         $stats = $this->buildStats($clients, $contracts, $filteredLogs, $notifications);
+        $stats['unbilled_clients'] = $this->unbilledByClient($clients, $workLogs);
         $monthOptions = $this->monthOptions($workLogs, $selectedMonth);
 
         $this->renderPage(
@@ -35,6 +37,31 @@ final class DashboardController extends AdminController
             '',
             'dashboard-page'
         );
+    }
+
+    private function unbilledByClient(array $clients, array $logs): array
+    {
+        $clientsById = array_column($clients, null, 'id');
+        $totals = [];
+        foreach ($logs as $row) {
+            $id = (int) ($row['client_id'] ?? 0);
+            if ($id <= 0 || empty($row['work_date']) || WorkLogBilling::isBilled($row)) {
+                continue;
+            }
+
+            $client = $clientsById[$id] ?? [];
+            $totals[$id] ??= [
+                'id' => $id,
+                'name' => (string) ($client['name'] ?? $row['client_name'] ?? 'Klijent'),
+                'minutes' => 0,
+                'amount' => 0.0,
+            ];
+            $totals[$id]['minutes'] += (int) ($row['duration_minutes'] ?? 0);
+            $totals[$id]['amount'] += WorkLogBilling::amount($row, (float) ($client['hourly_rate'] ?? 0));
+        }
+
+        usort($totals, static fn(array $a, array $b): int => ($b['amount'] <=> $a['amount']) ?: strcasecmp($a['name'], $b['name']));
+        return $totals;
     }
 
     /**
@@ -266,6 +293,30 @@ final class DashboardController extends AdminController
                     </div>
                 </section>
             </div>
+
+            <section class="panel pad dash-unbilled" aria-labelledby="unbilled-title">
+                <div class="section-title">
+                    <h2 id="unbilled-title">Nenaplaćeni radovi</h2>
+                    <span class="muted">Sva razdoblja</span>
+                </div>
+                <?php if (empty($stats['unbilled_clients'])): ?>
+                    <p class="muted">Nema nenaplaćenih radova.</p>
+                <?php else: ?>
+                    <ul class="dash-unbilled-list">
+                        <?php foreach ($stats['unbilled_clients'] as $client): ?>
+                            <?php $url = '/reports?' . http_build_query(['client_id' => $client['id'], 'billing' => 'unbilled', 'period' => 'all']); ?>
+                            <li>
+                                <a href="<?= htmlspecialchars($url, ENT_QUOTES, 'UTF-8') ?>">
+                                    <span><?= htmlspecialchars($client['name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span><?= number_format($client['minutes'] / 60, 1, ',', '.') ?> h</span>
+                                    <strong><?= number_format($client['amount'], 2, ',', '.') ?> €</strong>
+                                    <span aria-hidden="true">→</span>
+                                </a>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </section>
 
             <form class="panel dash-filter" method="get" action="/" data-dashboard-filter>
                 <div class="dash-field">

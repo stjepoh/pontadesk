@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 use App\Database\Connection;
 use App\Repositories\ClientRepository;
 use App\Repositories\WorkLogRepository;
+use App\Support\WorkLogBilling;
 
 require_once __DIR__ . '/../../Support/Pdf/tcpdf.php';
 
@@ -21,11 +22,12 @@ final class PlaceholderController extends AdminController
         $period = (string) ($_GET['period'] ?? 'monthly');
         $clientId = (int) ($_GET['client_id'] ?? 0);
         $range = (string) ($_GET['range'] ?? '');
-        $billedOnly = isset($_GET['billed']) && (string) $_GET['billed'] !== '0';
+        $billing = $this->reportBilling($_GET);
 
-        $data = $this->filterWorkLogs($workLogs, $clients, $period, $range, $clientId, $billedOnly);
-        $content = $this->reportsContent($clients, $data, $period, $range, $clientId, $billedOnly);
-        $this->renderPage('Izvještaji', 'Generirajte detaljne izvještaje o radu i projektima.', $content, 'reports');
+        $data = $this->filterWorkLogs($workLogs, $clients, $period, $range, $clientId, $billing);
+        $content = $this->reportsContent($clients, $data, $period, $range, $clientId, $billing);
+        $title = $billing === 'unbilled' ? 'Nenaplaćeni radovi' : 'Izvještaji';
+        $this->renderPage($title, '', $content, 'reports');
     }
 
     public function reportsPdf(): void
@@ -38,19 +40,37 @@ final class PlaceholderController extends AdminController
         $period = (string) ($_GET['period'] ?? 'monthly');
         $clientId = (int) ($_GET['client_id'] ?? 0);
         $range = (string) ($_GET['range'] ?? '');
-        $billedOnly = isset($_GET['billed']) && (string) $_GET['billed'] !== '0';
+        $billing = $this->reportBilling($_GET);
 
-        $data = $this->filterWorkLogs($workLogs, $clients, $period, $range, $clientId, $billedOnly);
+        $data = $this->filterWorkLogs($workLogs, $clients, $period, $range, $clientId, $billing);
         $title = $this->reportTitle($clients, $period, $range, $clientId);
         $client = $clientId > 0 ? $this->clientById($clients, $clientId) : null;
         $clientName = (string) ($client['name'] ?? 'Svi klijenti');
-        $pdf = $this->buildPdf($title, $data, $client, $this->rangeLabel($period, $range));
+        $periodLabel = $this->rangeLabel($period, $range);
+        if ($billing === 'unbilled') {
+            $title = 'Nenaplaćeni radovi – ' . $clientName;
+            $periodLabel .= ' · Nenaplaćeni radovi';
+        }
+        $pdf = $this->buildPdf($title, $data, $client, $periodLabel);
         $filename = $this->reportFilename($clientName, $period, $range);
+        if ($billing === 'unbilled') {
+            $filename = 'Nenaplaceni_' . $filename;
+        }
 
         header('Content-Type: application/pdf');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         echo $pdf;
         exit;
+    }
+
+    private function reportBilling(array $query): string
+    {
+        $filter = $query['billing'] ?? null;
+        if (in_array($filter, ['all', 'billed', 'unbilled'], true)) {
+            return $filter;
+        }
+
+        return isset($query['billed']) && (string) $query['billed'] !== '0' ? 'billed' : 'all';
     }
 
     public function tasks(): void
@@ -418,7 +438,7 @@ final class PlaceholderController extends AdminController
         return $expiresOn instanceof \DateTimeImmutable ? $expiresOn->setTime(0, 0) : null;
     }
 
-    private function reportsContent(array $clients, array $data, string $period, string $range, int $clientId, bool $billedOnly): string
+    private function reportsContent(array $clients, array $data, string $period, string $range, int $clientId, string $billing): string
     {
         $rows = $data['rows'];
         $totals = $data['totals'];
@@ -426,7 +446,7 @@ final class PlaceholderController extends AdminController
             'period' => $period,
             'range' => $range,
             'client_id' => $clientId,
-            'billed' => $billedOnly ? '1' : '0',
+            'billing' => $billing,
         ]);
 
         ob_start();
@@ -478,13 +498,15 @@ final class PlaceholderController extends AdminController
                 <form method="get" action="/reports" id="reports-filter-form">
                     <div class="reports-filter-grid">
                         <div>
-                            <label>Period</label>
-                            <select class="input" name="period">
+                            <label for="report-period">Razdoblje</label>
+                            <select class="input" id="report-period" name="period">
+                                <option value="all" <?= $period === 'all' ? 'selected' : '' ?>>Sva razdoblja</option>
                                 <option value="weekly" <?= $period === 'weekly' ? 'selected' : '' ?>>Tjedni</option>
                                 <option value="monthly" <?= $period === 'monthly' ? 'selected' : '' ?>>Mjesečni</option>
                                 <option value="yearly" <?= $period === 'yearly' ? 'selected' : '' ?>>Godišnji</option>
                             </select>
                         </div>
+                        <?php if ($period !== 'all'): ?>
                         <div>
                             <label><?= $this->rangeLabelName($period) ?></label>
                             <?php if ($period === 'weekly'): ?>
@@ -495,9 +517,10 @@ final class PlaceholderController extends AdminController
                                 <input class="input" type="month" name="range" value="<?= htmlspecialchars($range ?: date('Y-m'), ENT_QUOTES, 'UTF-8') ?>">
                             <?php endif; ?>
                         </div>
+                        <?php endif; ?>
                         <div>
-                            <label>Klijent</label>
-                            <select class="input" name="client_id">
+                            <label for="report-client">Klijent</label>
+                            <select class="input" id="report-client" name="client_id">
                                 <option value="0">Svi klijenti</option>
                                 <?php foreach ($clients as $client): ?>
                                     <option value="<?= (int) $client['id'] ?>" <?= $clientId === (int) $client['id'] ? 'selected' : '' ?>>
@@ -506,9 +529,16 @@ final class PlaceholderController extends AdminController
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <button class="reports-btn<?= $billedOnly ? ' active' : '' ?>" type="submit" name="billed" value="1">✓ Naplaćeno</button>
-                        <a class="reports-btn" href="/reports">Sve</a>
-                        <a class="reports-btn primary" href="<?= htmlspecialchars($pdfUrl, ENT_QUOTES, 'UTF-8') ?>">↓ PDF</a>
+                        <div>
+                            <label for="report-billing">Naplata</label>
+                            <select class="input" id="report-billing" name="billing">
+                                <option value="all" <?= $billing === 'all' ? 'selected' : '' ?>>Svi radovi</option>
+                                <option value="unbilled" <?= $billing === 'unbilled' ? 'selected' : '' ?>>Nenaplaćeni</option>
+                                <option value="billed" <?= $billing === 'billed' ? 'selected' : '' ?>>Naplaćeni</option>
+                            </select>
+                        </div>
+                        <a class="reports-btn" href="/reports">Očisti filtre</a>
+                        <a class="reports-btn primary" href="<?= htmlspecialchars($pdfUrl, ENT_QUOTES, 'UTF-8') ?>">Izvezi PDF</a>
                     </div>
                 </form>
             </section>
@@ -597,7 +627,7 @@ final class PlaceholderController extends AdminController
     const form = document.getElementById('reports-filter-form');
     if (!form) return;
 
-    const autoFields = form.querySelectorAll('select[name="period"], select[name="client_id"], input[name="range"]');
+    const autoFields = form.querySelectorAll('select, input[name="range"]');
     autoFields.forEach(function (field) {
         field.addEventListener('change', function () {
             form.requestSubmit ? form.requestSubmit() : form.submit();
@@ -609,7 +639,7 @@ HTML;
         return $html;
     }
 
-    private function filterWorkLogs(array $rows, array $clients, string $period, string $range, int $clientId, bool $billedOnly): array
+    private function filterWorkLogs(array $rows, array $clients, string $period, string $range, int $clientId, string $billing): array
     {
         $rateByClient = [];
         foreach ($clients as $client) {
@@ -618,17 +648,16 @@ HTML;
 
         $rows = array_map(static function (array $row) use ($rateByClient): array {
             $row['hourly_rate'] = $rateByClient[(int) ($row['client_id'] ?? 0)] ?? 0;
-            $minutes = (int) ($row['duration_minutes'] ?? 0);
-            $rate = (float) ($row['hourly_rate'] ?? 0);
-            $row['amount'] = round(($minutes / 60) * $rate, 2);
+            $row['amount'] = WorkLogBilling::amount($row, $row['hourly_rate']);
             return $row;
         }, $rows);
 
-        $rows = array_values(array_filter($rows, function (array $row) use ($period, $range, $clientId, $billedOnly): bool {
+        $rows = array_values(array_filter($rows, function (array $row) use ($period, $range, $clientId, $billing): bool {
             if ($clientId > 0 && (int) ($row['client_id'] ?? 0) !== $clientId) {
                 return false;
             }
-            if ($billedOnly && (int) ($row['billed'] ?? 0) !== 1) {
+            $isBilled = WorkLogBilling::isBilled($row);
+            if (($billing === 'billed' && !$isBilled) || ($billing === 'unbilled' && $isBilled)) {
                 return false;
             }
             $date = (string) ($row['work_date'] ?? '');
@@ -660,7 +689,7 @@ HTML;
 
     private function matchesPeriod(string $date, string $period, string $range): bool
     {
-        if ($range === '') {
+        if ($period === 'all' || $range === '') {
             return true;
         }
 
@@ -700,8 +729,8 @@ HTML;
 
     private function rangeLabel(string $period, string $range): string
     {
-        if ($range === '') {
-            return 'Sve razdoblje';
+        if ($period === 'all' || $range === '') {
+            return 'Sva razdoblja';
         }
 
         return match ($period) {
@@ -731,7 +760,7 @@ HTML;
 
     private function reportFilenameRange(string $period, string $range): string
     {
-        if ($range === '') {
+        if ($period === 'all' || $range === '') {
             return 'sva_razdoblja';
         }
 

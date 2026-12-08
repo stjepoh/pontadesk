@@ -25,14 +25,7 @@ try {
            AND NOT EXISTS (
                SELECT 1
                FROM contracts renewal
-               WHERE renewal.client_id = c.client_id
-                 AND renewal.status IN ('active', 'expired')
-                 AND renewal.end_date > c.end_date
-                 AND (
-                     LOWER(TRIM(renewal.contract_name)) = LOWER(TRIM(c.contract_name))
-                     OR (NULLIF(TRIM(c.contract_number), '') IS NOT NULL
-                         AND TRIM(renewal.contract_number) = TRIM(c.contract_number))
-                 )
+               WHERE renewal.renews_contract_id = c.id
            )
          ORDER BY c.end_date, c.id"
     );

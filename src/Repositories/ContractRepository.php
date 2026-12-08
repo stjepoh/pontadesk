@@ -14,9 +14,10 @@ final class ContractRepository
             return $this->filterRows($this->allFromExport(), $status, $clientId);
         }
 
-        $sql = 'SELECT contracts.*, clients.name AS client_name
+        $sql = 'SELECT contracts.*, clients.name AS client_name, renewal.id AS renewal_id
                 FROM contracts
-                INNER JOIN clients ON clients.id = contracts.client_id';
+                INNER JOIN clients ON clients.id = contracts.client_id
+                LEFT JOIN contracts renewal ON renewal.renews_contract_id = contracts.id';
         $params = [];
 
         if ($clientId > 0) {
@@ -32,13 +33,49 @@ final class ContractRepository
         return $this->filterRows($stmt->fetchAll(), $status, $clientId);
     }
 
-    public function create(array $data): void
+    public function create(array $data, ?int $renewsContractId = null): int
     {
         if (!$this->dbAvailable()) {
             throw new \RuntimeException('Database not configured.');
         }
-        $stmt = Connection::pdo()->prepare('INSERT INTO contracts (client_id, contract_name, contract_number, start_date, end_date, status, contract_file_url, contract_file_name, value, maintenance_billing_period, maintenance_amount, auto_renewal, reminder_days, notes) VALUES (:client_id, :contract_name, :contract_number, :start_date, :end_date, :status, :contract_file_url, :contract_file_name, :value, :maintenance_billing_period, :maintenance_amount, :auto_renewal, :reminder_days, :notes)');
-        $stmt->execute($data);
+        $pdo = Connection::pdo();
+        $columns = 'client_id, contract_name, contract_number, start_date, end_date, status, contract_file_url, contract_file_name, value, maintenance_billing_period, maintenance_amount, auto_renewal, reminder_days, notes';
+        $values = ':client_id, :contract_name, :contract_number, :start_date, :end_date, :status, :contract_file_url, :contract_file_name, :value, :maintenance_billing_period, :maintenance_amount, :auto_renewal, :reminder_days, :notes';
+        if ($renewsContractId === null) {
+            $pdo->prepare("INSERT INTO contracts ($columns) VALUES ($values)")->execute($data);
+            return (int) $pdo->lastInsertId();
+        }
+
+        if (trim($data['contract_name']) === '') {
+            throw new \DomainException('Unesite naziv ugovora.');
+        }
+        $pdo->beginTransaction();
+        try {
+            $source = $pdo->prepare('SELECT client_id, end_date, status FROM contracts WHERE id = ? FOR UPDATE');
+            $source->execute([$renewsContractId]);
+            $previous = $source->fetch();
+            if ($previous === false || $previous['status'] === 'terminated') {
+                throw new \DomainException('Ugovor za obnovu nije dostupan.');
+            }
+            if ($data['start_date'] === '' || $data['end_date'] < $data['start_date'] || $data['end_date'] <= $previous['end_date']) {
+                throw new \DomainException('Unesite valjano razdoblje s datumom isteka nakon isteka starog ugovora.');
+            }
+            $data['client_id'] = (int) $previous['client_id'];
+            $data['status'] = 'active';
+            $data['renews_contract_id'] = $renewsContractId;
+            $pdo->prepare("INSERT INTO contracts ($columns, renews_contract_id) VALUES ($values, :renews_contract_id)")->execute($data);
+            $renewalId = (int) $pdo->lastInsertId();
+            $pdo->commit();
+            return $renewalId;
+        } catch (\Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($error instanceof \PDOException && (int) ($error->errorInfo[1] ?? 0) === 1062) {
+                throw new \DomainException('Za ovaj ugovor već postoji spremljena obnova.', 0, $error);
+            }
+            throw $error;
+        }
     }
 
     public function find(int $id): ?array
@@ -52,7 +89,13 @@ final class ContractRepository
             return null;
         }
 
-        $stmt = Connection::pdo()->prepare('SELECT contracts.*, clients.name AS client_name FROM contracts INNER JOIN clients ON clients.id = contracts.client_id WHERE contracts.id = :id LIMIT 1');
+        $stmt = Connection::pdo()->prepare(
+            'SELECT contracts.*, clients.name AS client_name, renewal.id AS renewal_id
+             FROM contracts
+             INNER JOIN clients ON clients.id = contracts.client_id
+             LEFT JOIN contracts renewal ON renewal.renews_contract_id = contracts.id
+             WHERE contracts.id = :id'
+        );
         $stmt->execute(['id' => $id]);
         $row = $stmt->fetch();
         return $row ?: null;

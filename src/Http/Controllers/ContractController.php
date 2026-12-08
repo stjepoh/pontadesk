@@ -33,9 +33,28 @@ final class ContractController extends AdminController
     public function create(): void
     {
         $this->requireAdmin();
+        $renewalId = (int) ($_GET['renew'] ?? 0);
+        $status = $this->statusFilter((string) ($_GET['status'] ?? 'active'));
+        if ($renewalId > 0) {
+            $previous = (new ContractRepository())->find($renewalId);
+            if ($previous === null || $previous['status'] === 'terminated') {
+                http_response_code(404);
+                $this->renderPage('Obnovi ugovor', 'Ugovor za obnovu nije dostupan.', '', 'contracts');
+                return;
+            }
+            if (!empty($previous['renewal_id'])) {
+                $this->redirect('/contracts/edit?id=' . (int) $previous['renewal_id']);
+            }
+
+            $draft = $previous;
+            unset($draft['contract_number'], $draft['contract_file_name'], $draft['contract_file_url'], $draft['end_date']);
+            $oldEnd = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) $previous['end_date']);
+            $draft['start_date'] = $oldEnd ? $oldEnd->modify('+1 day')->format('Y-m-d') : '';
+            $this->renderRenewal($previous, $draft, $status);
+            return;
+        }
         $clients = (new ClientRepository())->all();
         $clientId = (int) ($_GET['client_id'] ?? 0);
-        $status = $this->statusFilter((string) ($_GET['status'] ?? 'active'));
         $this->renderPage('Novi ugovor', 'Unos novog ugovora i osnovnih podataka.', $this->formContent($clients, null, $clientId, $status), 'contracts');
     }
 
@@ -52,18 +71,57 @@ final class ContractController extends AdminController
 
         $clients = (new ClientRepository())->all();
         $status = $this->statusFilter((string) ($_GET['status'] ?? ($row['status'] ?? 'active')));
-        $this->renderPage('Uredi ugovor', 'Ažuriranje postojećeg ugovora.', $this->formContent($clients, $row, 0, $status), 'contracts');
+        $this->renderPage('Uredi ugovor', 'Ažuriranje postojećeg ugovora.', $this->formContent($clients, $row, 0, $status), 'contracts', $this->renewalAction($row, $status));
     }
 
     public function store(): void
     {
         $this->requireAdmin();
         $payload = $this->payload($_POST);
-        (new ContractRepository())->create($payload);
+        $repository = new ContractRepository();
+        $renewalId = (int) ($_POST['renews_contract_id'] ?? 0);
+        if ($renewalId > 0) {
+            try {
+                $newId = $repository->create($payload, $renewalId);
+            } catch (\DomainException $error) {
+                $previous = $repository->find($renewalId);
+                http_response_code(422);
+                if ($previous === null) {
+                    $this->renderPage('Obnovi ugovor', $error->getMessage(), '', 'contracts');
+                    return;
+                }
+                $this->renderRenewal($previous, $payload, $this->statusFilter((string) ($_POST['return_status'] ?? 'active')), $error->getMessage());
+                return;
+            }
+            $this->redirect('/contracts/edit?id=' . $newId . '&status=active');
+        }
+        $repository->create($payload);
         $this->redirect('/contracts?' . http_build_query([
             'status' => $this->statusFilter((string) $payload['status']),
             'client_id' => (int) $payload['client_id'],
         ]));
+    }
+
+    private function renderRenewal(array $previous, array $draft, string $returnStatus, string $error = ''): void
+    {
+        $this->renderPage(
+            'Obnovi ugovor',
+            (string) $previous['client_name'] . ' · ' . (string) $previous['contract_name'],
+            $this->formContent([], $draft, (int) $previous['client_id'], $returnStatus, $previous, $error),
+            'contracts'
+        );
+    }
+
+    private function renewalAction(array $row, string $returnStatus): string
+    {
+        if (!empty($row['renewal_id'])) {
+            return '<a class="chip" href="/contracts/edit?id=' . (int) $row['renewal_id'] . '">Otvori obnovu</a>';
+        }
+        if (($row['status'] ?? '') === 'terminated' || !array_key_exists('renewal_id', $row)) {
+            return '';
+        }
+        $url = '/contracts/create?' . http_build_query(['renew' => (int) $row['id'], 'status' => $returnStatus]);
+        return '<a class="chip" href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '">Obnovi ugovor</a>';
     }
 
     public function update(): void
@@ -266,6 +324,7 @@ final class ContractController extends AdminController
                             </td>
                             <td>
                                 <div class="contracts-actions">
+                                    <?= $this->renewalAction($row, $status) ?>
                                     <a class="chip" href="<?= htmlspecialchars($editUrl, ENT_QUOTES, 'UTF-8') ?>">Uredi</a>
                                     <a class="chip contracts-action-danger" href="<?= htmlspecialchars($deleteUrl, ENT_QUOTES, 'UTF-8') ?>" onclick="return confirm('Obrisati ugovor?')">Briši</a>
                                 </div>
@@ -291,9 +350,9 @@ final class ContractController extends AdminController
         return (string) ob_get_clean();
     }
 
-    private function formContent(array $clients, ?array $row, int $selectedClientId = 0, string $returnStatus = 'active'): string
+    private function formContent(array $clients, ?array $row, int $selectedClientId = 0, string $returnStatus = 'active', ?array $previous = null, string $error = ''): string
     {
-        $isEdit = $row !== null;
+        $isEdit = $row !== null && $previous === null;
         $value = static fn(string $key, string $default = '') => htmlspecialchars((string) ($row[$key] ?? $default), ENT_QUOTES, 'UTF-8');
         $selected = static function (?array $row, string $key, string $option, string $default = ''): string {
             return (($row[$key] ?? $default) === $option) ? 'selected' : '';
@@ -306,16 +365,31 @@ final class ContractController extends AdminController
         ?>
         <form method="post" action="<?= htmlspecialchars($action, ENT_QUOTES, 'UTF-8') ?>" class="content">
             <input type="hidden" name="return_status" value="<?= htmlspecialchars($returnStatus, ENT_QUOTES, 'UTF-8') ?>">
+            <?php if ($previous !== null): ?>
+                <input type="hidden" name="renews_contract_id" value="<?= (int) $previous['id'] ?>">
+                <input type="hidden" name="client_id" value="<?= (int) $previous['client_id'] ?>">
+                <p class="muted">Podsjetnici za postojeći ugovor prestaju kad spremite obnovu.</p>
+            <?php endif; ?>
+            <?php if ($error !== ''): ?>
+                <p class="chip contracts-action-danger" role="alert"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></p>
+            <?php endif; ?>
+            <?php if ($isEdit && !empty($row['renews_contract_id'])): ?>
+                <div><a class="chip" href="/contracts/edit?id=<?= (int) $row['renews_contract_id'] ?>">Otvori prethodni ugovor</a></div>
+            <?php endif; ?>
             <section class="panel pad">
                 <div class="section-title">
-                    <h2><?= $isEdit ? 'Uredi ugovor' : 'Novi ugovor' ?></h2>
+                    <h2><?= $isEdit ? 'Uredi ugovor' : ($previous !== null ? 'Podaci obnove' : 'Novi ugovor') ?></h2>
                     <div class="muted">Detalji ugovora, rok i vrijednost.</div>
                 </div>
                 <div class="grid-2">
+                    <?php if ($previous === null): ?>
                     <div><label>Klijent</label><select class="input" name="client_id" required><?php foreach ($clients as $client): ?><option value="<?= (int) $client['id'] ?>" <?= ($selectedClientId === (int) $client['id']) ? 'selected' : '' ?>><?= htmlspecialchars((string) $client['name'], ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
+                    <?php endif; ?>
                     <div><label>Naziv ugovora</label><input class="input" name="contract_name" required value="<?= $value('contract_name') ?>"></div>
                     <div><label>Broj ugovora</label><input class="input" name="contract_number" value="<?= $value('contract_number') ?>"></div>
+                    <?php if ($previous === null): ?>
                     <div><label>Status</label><select class="input" name="status"><?php foreach (['active','expired','terminated'] as $option): ?><option value="<?= $option ?>" <?= $selected($row, 'status', $option, 'active') ?>><?= htmlspecialchars($this->statusLabel($option), ENT_QUOTES, 'UTF-8') ?></option><?php endforeach; ?></select></div>
+                    <?php endif; ?>
                     <div><label>Početak</label><?= $this->dateField('start_date', (string) ($row['start_date'] ?? ''), true) ?></div>
                     <div><label>Kraj</label><?= $this->dateField('end_date', (string) ($row['end_date'] ?? ''), true) ?></div>
                     <div><label>Vrijednost</label><input class="input" name="value" inputmode="decimal" value="<?= $value('value') ?>"></div>
@@ -328,7 +402,7 @@ final class ContractController extends AdminController
                     <div style="grid-column:1/-1"><label><input type="checkbox" name="auto_renewal" <?= $checked ? 'checked' : '' ?>> Automatsko obnavljanje</label></div>
                 </div>
             </section>
-            <div class="actions"><button class="btn" type="submit"><?= $isEdit ? 'Spremi promjene' : 'Spremi' ?></button><a class="btn secondary" href="/contracts?status=<?= htmlspecialchars($returnStatus, ENT_QUOTES, 'UTF-8') ?>">Nazad</a></div>
+            <div class="actions"><button class="btn" type="submit"><?= $isEdit ? 'Spremi promjene' : ($previous !== null ? 'Spremi obnovu' : 'Spremi') ?></button><a class="btn secondary" href="/contracts?status=<?= htmlspecialchars($returnStatus, ENT_QUOTES, 'UTF-8') ?>">Nazad</a></div>
         </form>
         <?php
         return (string) ob_get_clean();

@@ -52,7 +52,10 @@ CREATE TABLE contracts (
   created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_contracts_client_id (client_id),
-  CONSTRAINT fk_contracts_client_id FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+  renews_contract_id BIGINT UNSIGNED NULL,
+  UNIQUE KEY uq_contracts_renews_contract_id (renews_contract_id),
+  CONSTRAINT fk_contracts_client_id FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  CONSTRAINT fk_contracts_renews_contract_id FOREIGN KEY (renews_contract_id) REFERENCES contracts(id) ON DELETE SET NULL
 );
 
 CREATE TABLE work_logs (

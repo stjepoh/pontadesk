@@ -530,7 +530,7 @@ final class DashboardController extends AdminController
                 continue;
             }
 
-            $endDate = \DateTimeImmutable::createFromFormat('Y-m-d', (string) ($contract['end_date'] ?? ''));
+            $endDate = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($contract['end_date'] ?? ''));
             if (!$endDate instanceof \DateTimeImmutable) {
                 continue;
             }
@@ -559,7 +559,7 @@ final class DashboardController extends AdminController
         $rows = [];
 
         foreach ($notifications as $notification) {
-            $expiresOn = \DateTimeImmutable::createFromFormat('Y-m-d', (string) ($notification['expires_on'] ?? ''));
+            $expiresOn = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($notification['expires_on'] ?? ''));
             if (!$expiresOn instanceof \DateTimeImmutable || $expiresOn < $today || $expiresOn > $limit) {
                 continue;
             }

@@ -43,7 +43,7 @@ final class NotificationRepository
         $limit = $today->modify('+' . max(1, $days) . ' days');
 
         return array_values(array_filter($this->all(), static function (array $row) use ($today, $limit): bool {
-            $expiresOn = \DateTimeImmutable::createFromFormat('Y-m-d', (string) ($row['expires_on'] ?? ''));
+            $expiresOn = \DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($row['expires_on'] ?? ''));
             return $expiresOn instanceof \DateTimeImmutable && $expiresOn >= $today && $expiresOn <= $limit;
         }));
     }

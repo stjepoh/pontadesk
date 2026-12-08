@@ -17,20 +17,11 @@ final class ContractRepository
         $sql = 'SELECT contracts.*, clients.name AS client_name
                 FROM contracts
                 INNER JOIN clients ON clients.id = contracts.client_id';
-        $where = [];
         $params = [];
 
-        if ($status !== 'all') {
-            $where[] = 'contracts.status = :status';
-            $params['status'] = $status;
-        }
         if ($clientId > 0) {
-            $where[] = 'contracts.client_id = :client_id';
+            $sql .= ' WHERE contracts.client_id = :client_id';
             $params['client_id'] = $clientId;
-        }
-
-        if ($where !== []) {
-            $sql .= ' WHERE ' . implode(' AND ', $where);
         }
 
         $sql .= ' ORDER BY end_date ASC, clients.name ASC, contracts.id ASC';
@@ -38,7 +29,7 @@ final class ContractRepository
         $stmt = Connection::pdo()->prepare($sql);
         $stmt->execute($params);
 
-        return $stmt->fetchAll();
+        return $this->filterRows($stmt->fetchAll(), $status, $clientId);
     }
 
     public function create(array $data): void
@@ -122,14 +113,23 @@ final class ContractRepository
 
     private function filterRows(array $rows, string $status, int $clientId): array
     {
-        return array_values(array_filter($rows, static function (array $row) use ($status, $clientId): bool {
-            if ($status !== 'all' && (string) ($row['status'] ?? 'active') !== $status) {
-                return false;
-            }
+        $today = date('Y-m-d');
+        $result = [];
+        foreach ($rows as $row) {
             if ($clientId > 0 && (int) ($row['client_id'] ?? 0) !== $clientId) {
-                return false;
+                continue;
             }
-            return true;
-        }));
+
+            $endDate = (string) ($row['end_date'] ?? '');
+            if ($row['status'] === 'active' && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $endDate) && $endDate < $today) {
+                $row['status'] = 'expired';
+            }
+
+            if ($status === 'all' || $row['status'] === $status) {
+                $result[] = $row;
+            }
+        }
+
+        return $result;
     }
 }

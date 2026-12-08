@@ -43,10 +43,13 @@ final class ClientController extends AdminController
             return;
         }
 
-        $contracts = array_values(array_filter((new ContractRepository())->allExportRows(), static fn(array $row): bool => (int) ($row['client_id'] ?? 0) === $id));
-        $workLogs = array_values(array_filter((new WorkLogRepository())->allExportRows(), static fn(array $row): bool => (int) ($row['client_id'] ?? 0) === $id));
+        $contracts = (new ContractRepository())->all('all', $id);
+        $workLogs = array_values(array_filter((new WorkLogRepository())->all(), static fn(array $row): bool => (int) ($row['client_id'] ?? 0) === $id));
+        $actions = '<a class="btn" href="/work-logs/create?client_id=' . $id . '">Novi rad</a>'
+            . '<a class="btn secondary" href="/tasks?client_id=' . $id . '&amp;add=1">Novi zadatak</a>'
+            . '<a class="btn secondary" href="/notes/client?client_id=' . $id . '&amp;add=1">Nova bilješka</a>';
 
-        $this->renderPage((string) $client['name'], 'Detaljan prikaz klijenta, ugovora i rada.', $this->detailContent($client, $contracts, $workLogs), 'clients');
+        $this->renderPage((string) $client['name'], 'Detaljan prikaz klijenta, ugovora i rada.', $this->detailContent($client, $contracts, $workLogs), 'clients', $actions);
     }
 
     public function edit(): void
@@ -247,7 +250,6 @@ final class ClientController extends AdminController
                     <div class="actions">
                         <a class="btn" href="/clients/edit?id=<?= (int) $client['id'] ?>">Uredi klijenta</a>
                         <a class="btn secondary" href="/contracts/create?client_id=<?= (int) $client['id'] ?>">Novi ugovor</a>
-                        <a class="btn secondary" href="/work-logs/create">Novi radni sat</a>
                     </div>
                 </div>
             </section>

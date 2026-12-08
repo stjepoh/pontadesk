@@ -17,7 +17,8 @@ final class ClientTaskController extends AdminController
         $status = (string) ($_GET['status'] ?? 'all');
         $clientId = (int) ($_GET['client_id'] ?? 0);
 
-        $content = $this->content($clients, $tasks, $status, $clientId);
+        $openAddForm = $clientId > 0 && (string) ($_GET['add'] ?? '') === '1';
+        $content = $this->content($clients, $tasks, $status, $clientId, $openAddForm);
         $this->renderPage(
             'Zadaci po klijentima',
             $this->subtitle($tasks),
@@ -69,7 +70,7 @@ final class ClientTaskController extends AdminController
         $this->redirect($this->backUrl($clientId));
     }
 
-    private function content(array $clients, array $tasks, string $status, int $clientId): string
+    private function content(array $clients, array $tasks, string $status, int $clientId, bool $openAddForm): string
     {
         $groups = $this->groups($clients, $tasks, $status, $clientId);
         $openCount = count(array_filter($tasks, static fn(array $task): bool => (int) ($task['done'] ?? 0) === 0));
@@ -157,7 +158,7 @@ final class ClientTaskController extends AdminController
                         <div class="todo-progress"><span style="width:<?= $progress ?>%"></span></div>
                     </div>
                     <div class="todo-items">
-                        <details class="todo-add">
+                        <details class="todo-add"<?= $openAddForm ? ' open' : '' ?>>
                             <summary>+ Dodaj zadatak</summary>
                             <form method="post" action="/tasks" class="todo-add-form">
                                 <input type="hidden" name="client_id" value="<?= (int) $client['id'] ?>">

@@ -150,7 +150,7 @@ final class ClientController extends AdminController
                             <td><span class="chip <?= (($client['category'] ?? 'regular') === 'vip') ? 'green' : 'gray' ?>"><?= htmlspecialchars((string) $client['category'], ENT_QUOTES, 'UTF-8') ?></span></td>
                             <td><?= htmlspecialchars((string) ($client['contact_person'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars((string) ($client['email'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
-                            <td style="color:#2b9c3d;font-weight:700"><?= number_format((float) ($client['hourly_rate'] ?? 0), 2, ',', '.') ?> €</td>
+                            <td class="money-value"><?= number_format((float) ($client['hourly_rate'] ?? 0), 2, ',', '.') ?> €</td>
                             <td>
                                 <div class="actions">
                                     <a class="chip" href="/clients/detail?id=<?= (int) $client['id'] ?>">Otvori</a>

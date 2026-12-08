@@ -5,6 +5,13 @@ namespace App\Support;
 
 final class Page
 {
+    public static function renderTheme(): void
+    {
+        echo '<style>';
+        readfile(__DIR__ . '/theme.css');
+        echo '</style>';
+    }
+
     /**
      * @param array<int, array{label:string, href:string, icon?:string, active?:bool}> $navItems
      */
@@ -109,7 +116,9 @@ final class Page
                 .searchbar{flex-wrap:wrap}
                 .searchwrap{flex-basis:100%}
             }
-        </style></head><body>';
+        </style>';
+        self::renderTheme();
+        echo '</head><body>';
 
         echo '<div class="app-shell"><header class="topbar">';
         echo '<div class="brand"><img class="brand-logo" src="/assets/img/ponta-app-logo.png" alt=""><span>PontaDesk</span></div>';

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 
 use App\Services\AuthService;
 use App\Services\GoogleAuthService;
+use App\Support\Page;
 
 final class AuthController
 {
@@ -22,14 +23,14 @@ final class AuthController
         if ($auth->attempt(trim((string)($_POST['email'] ?? '')), (string)($_POST['password'] ?? ''))) {
             $this->redirect('/');
         }
-        $this->render('Prijava', '<p style="color:#fca5a5">Neispravni podaci za prijavu.</p>' . $this->loginForm());
+        $this->render('Prijava', '<p class="login-error" role="alert">Neispravni podaci za prijavu.</p>' . $this->loginForm());
     }
 
     public function googleRedirect(): void
     {
         $google = new GoogleAuthService();
         if (!$google->isConfigured()) {
-            $this->render('Prijava', '<p style="color:#fca5a5">Google prijava još nije konfigurirana.</p>' . $this->loginForm());
+            $this->render('Prijava', '<p class="login-error" role="alert">Google prijava još nije konfigurirana.</p>' . $this->loginForm());
             return;
         }
 
@@ -44,7 +45,7 @@ final class AuthController
         try {
             $profile = $google->userFromCallback($_GET);
         } catch (\Throwable) {
-            $this->render('Prijava', '<p style="color:#fca5a5">Google prijava nije uspjela. Pokušajte ponovno.</p>' . $this->loginForm());
+            $this->render('Prijava', '<p class="login-error" role="alert">Google prijava nije uspjela. Pokušajte ponovno.</p>' . $this->loginForm());
             return;
         }
 
@@ -52,7 +53,7 @@ final class AuthController
             $this->redirect('/');
         }
 
-        $this->render('Prijava', '<p style="color:#fca5a5">Ovaj Google račun nema pristup aplikaciji.</p>' . $this->loginForm());
+        $this->render('Prijava', '<p class="login-error" role="alert">Ovaj Google račun nema pristup aplikaciji.</p>' . $this->loginForm());
     }
 
     public function logout(): void
@@ -68,7 +69,10 @@ final class AuthController
             ? '<a class="google-btn" href="/login/google"><span>G</span> Prijava preko Google računa</a><div class="divider"><span>ili</span></div>'
             : '<p class="muted small">Google prijava će se prikazati nakon što se dodaju GOOGLE_CLIENT_ID i GOOGLE_CLIENT_SECRET.</p>';
 
-        return '<div style="display:grid;gap:14px;max-width:360px">' . $googleButton . '<form method="post" action="/login" style="display:grid;gap:12px"><input class="input" name="email" type="email" placeholder="Email" required><input class="input" name="password" type="password" placeholder="Lozinka" required><button class="btn" type="submit">Prijavi se emailom</button></form></div>';
+        return '<div class="login-form">' . $googleButton . '<form method="post" action="/login">'
+            . '<label for="login-email">E-pošta</label><input class="input" id="login-email" name="email" type="email" autocomplete="username" required>'
+            . '<label for="login-password">Lozinka</label><input class="input" id="login-password" name="password" type="password" autocomplete="current-password" required>'
+            . '<button class="btn" type="submit">Prijavi se e-poštom</button></form></div>';
     }
 
     private function render(string $title, string $content): void
@@ -85,7 +89,10 @@ final class AuthController
         echo '<meta name="mobile-web-app-capable" content="yes">';
         echo '<meta name="apple-mobile-web-app-capable" content="yes">';
         echo '<meta name="apple-mobile-web-app-title" content="PontaDesk">';
-        echo '<style>body{font-family:Arial,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:40px}.card{max-width:560px;margin:0 auto;background:#111827;border:1px solid #334155;border-radius:16px;padding:28px}.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:20px}.login-brand img{width:54px;height:54px;border-radius:14px;object-fit:cover;background:#fff}.login-brand strong{display:block;font-size:20px}.input,.btn,.google-btn{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid #334155}.input{background:#0b1220;color:#e2e8f0}.btn{background:#2563eb;color:#fff;cursor:pointer}.google-btn{display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#111827;font-weight:700;text-decoration:none}.google-btn span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#4285f4;color:#fff;font-weight:800}.divider{display:flex;align-items:center;gap:12px;color:#64748b;font-size:12px}.divider:before,.divider:after{content:"";height:1px;background:#334155;flex:1}.muted{color:#94a3b8}.small{font-size:12px;line-height:1.45}</style></head><body><main class="card"><div class="login-brand"><img src="/assets/img/ponta-app-logo.png" alt="PontaDesk"><div><strong>PontaDesk</strong><span class="muted">Admin pristup aplikaciji</span></div></div><h1>Prijava</h1><p class="muted">Admin pristup PontaDesk aplikaciji.</p>' . $content . '</main></body></html>';
+        Page::renderTheme();
+        echo '</head><body class="login-page"><main class="card"><div class="login-brand">'
+            . '<img src="/assets/img/ponta-app-logo.png" alt=""><strong>PontaDesk</strong></div>'
+            . '<h1>Prijava</h1>' . $content . '</main></body></html>';
     }
 
     private function redirect(string $path): never

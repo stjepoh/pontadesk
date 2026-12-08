@@ -285,7 +285,7 @@ final class DashboardController extends AdminController
                         <div>
                             <div class="dash-kicker">Vrijednost ugovora</div>
                             <div class="dash-value"><?= htmlspecialchars($this->money((float) $stats['contract_value']), ENT_QUOTES, 'UTF-8') ?></div>
-                            <div class="muted" style="font-size:12px;margin-top:8px;color:#4e5cff">
+                            <div class="muted" style="font-size:12px;margin-top:8px">
                                 Preostalo održavanje: <?= htmlspecialchars($this->money((float) $stats['maintenance_value']), ENT_QUOTES, 'UTF-8') ?>
                             </div>
                         </div>
@@ -296,7 +296,7 @@ final class DashboardController extends AdminController
                     <article class="panel dash-contract-alert">
                         <div class="dash-contract-alert-head">
                             <div>
-                                <div class="dash-contract-alert-title"><span>!</span> Alarm: ugovori pred istekom</div>
+                                <div class="dash-contract-alert-title"><span aria-hidden="true">!</span> Ugovori pred istekom</div>
                                 <div class="dash-contract-alert-sub">Istječu u narednih 30 dana. Provjeriti obnovu ili novi ugovor.</div>
                             </div>
                             <a class="dash-contract-alert-link" href="/contracts?status=active">Svi aktivni ugovori →</a>
@@ -319,10 +319,9 @@ final class DashboardController extends AdminController
             <section class="panel dash-expiry">
                 <div class="dash-expiry-head">
                     <div>
-                        <div class="dash-tasks-title"><span>⏳</span> Stavke koje istječu kroz 30 dana</div>
-                        <div class="dash-contract-alert-sub">Prikaz naziva klijenta, što istječe i točan datum isteka.</div>
+                        <div class="dash-tasks-title"><span aria-hidden="true">⏳</span> Rokovi u sljedećih 30 dana</div>
                     </div>
-                    <a class="dash-tasks-link" href="/notifications">Sve notifikacije → <?php if (($stats['urgent_notifications'] ?? 0) > 0): ?><span class="dash-urgent-badge"><?= (int) $stats['urgent_notifications'] ?></span><?php endif; ?></a>
+                    <a class="dash-tasks-link" href="/notifications">Svi rokovi → <?php if (($stats['urgent_notifications'] ?? 0) > 0): ?><span class="dash-urgent-badge"><?= (int) $stats['urgent_notifications'] ?></span><?php endif; ?></a>
                 </div>
                 <div class="dash-expiry-list">
                     <?php if (($stats['upcoming_notifications'] ?? []) === []): ?>

@@ -262,7 +262,7 @@ final class ContractController extends AdminController
                                 </div>
                             </td>
                             <td><span class="chip <?= (string) ($row['status'] ?? '') === 'active' ? 'green' : 'gray' ?>"><?= htmlspecialchars($this->statusLabel((string) ($row['status'] ?? 'active')), ENT_QUOTES, 'UTF-8') ?></span></td>
-                            <td style="color:#2b9c3d;font-weight:700"><?= number_format((float) ($row['value'] ?? 0), 2, ',', '.') ?> €</td>
+                            <td class="money-value"><?= number_format((float) ($row['value'] ?? 0), 2, ',', '.') ?> €</td>
                             <td><?= htmlspecialchars($this->maintenanceLabel((string) ($row['maintenance_billing_period'] ?? 'none')), ENT_QUOTES, 'UTF-8') ?></td>
                             <td>
                                 <div class="contracts-actions">

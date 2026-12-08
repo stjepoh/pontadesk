@@ -45,9 +45,9 @@ final class ClientController extends AdminController
 
         $contracts = (new ContractRepository())->all('all', $id);
         $workLogs = array_values(array_filter((new WorkLogRepository())->all(), static fn(array $row): bool => (int) ($row['client_id'] ?? 0) === $id));
-        $actions = '<a class="btn" href="/work-logs/create?client_id=' . $id . '">Novi rad</a>'
-            . '<a class="btn secondary" href="/tasks?client_id=' . $id . '&amp;add=1">Novi zadatak</a>'
-            . '<a class="btn secondary" href="/notes/client?client_id=' . $id . '&amp;add=1">Nova bilješka</a>';
+        $actions = '<a class="btn" href="/work-logs/create?client_id=' . $id . '&amp;from_client=1">Novi rad</a>'
+            . '<a class="btn secondary" href="/tasks?client_id=' . $id . '&amp;add=1&amp;from_client=1">Novi zadatak</a>'
+            . '<a class="btn secondary" href="/notes/client?client_id=' . $id . '&amp;add=1&amp;from_client=1">Nova bilješka</a>';
 
         $this->renderPage((string) $client['name'], 'Detaljan prikaz klijenta, ugovora i rada.', $this->detailContent($client, $contracts, $workLogs), 'clients', $actions);
     }

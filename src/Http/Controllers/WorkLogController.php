@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 
 use App\Repositories\ClientRepository;
 use App\Repositories\WorkLogRepository;
+use App\Repositories\WorkLogBillingRepository;
+use App\Support\WorkLogBilling;
+use App\Support\WorkLogBillingForm;
 
 final class WorkLogController extends AdminController
 {
@@ -15,13 +18,18 @@ final class WorkLogController extends AdminController
         $rows = (new WorkLogRepository())->all();
         $clients = (new ClientRepository())->all();
         $selectedClientId = (int) ($_GET['client_id'] ?? 0);
-        $showBilled = isset($_GET['billed']) && (string) $_GET['billed'] !== '0';
+        $billing = $_GET['billing'] ?? null;
+        if (!in_array($billing, ['all', 'billed', 'unbilled'], true)) {
+            $billing = isset($_GET['billed']) && (string) $_GET['billed'] !== '0' ? 'billed' : 'all';
+        }
+        $month = (string) ($_GET['month'] ?? '');
+        $month = WorkLogBillingForm::month($month) === null ? '' : $month;
         $actions = '<a class="btn" href="/work-logs/create">+ Novi rad</a>';
 
         $this->renderPage(
             'Radovi',
             '',
-            $this->indexContent($rows, $clients, $selectedClientId, $showBilled),
+            $this->indexContent($rows, $clients, $selectedClientId, $billing, $month),
             'work',
             $actions,
             'work-page'
@@ -43,7 +51,7 @@ final class WorkLogController extends AdminController
         $this->renderPage(
             'Novi rad',
             'Unos zadataka za jednog klijenta i datum.',
-            $this->formContent($clients, $selectedClientId, $selectedDate, null, $existingRows),
+            $this->formContent($clients, $selectedClientId, $selectedDate, null, $existingRows, ($_GET['from_client'] ?? '') === '1'),
             'work',
             '',
             'work-page'
@@ -88,6 +96,7 @@ final class WorkLogController extends AdminController
         }
 
         $repo = new WorkLogRepository();
+        $saved = false;
         foreach ($durations as $index => $duration) {
             $description = trim((string) ($descriptions[$index] ?? ''));
             $durationMinutes = (int) $duration;
@@ -103,14 +112,22 @@ final class WorkLogController extends AdminController
                 'description' => $description !== '' ? $description : 'Radni zadatak',
                 'billed' => $billed,
             ]);
+            $saved = true;
         }
 
+        if ($saved && ($_POST['from_client'] ?? '') === '1') {
+            $this->redirect('/clients/detail?id=' . $clientId);
+        }
         $this->redirect('/work-logs');
     }
 
     public function update(): void
     {
         $this->requireAdmin();
+
+        if (($_GET['billing'] ?? '') === '1') {
+            $this->updateBilling();
+        }
 
         $id = (int) ($_GET['id'] ?? 0);
         (new WorkLogRepository())->update($id, [
@@ -121,6 +138,40 @@ final class WorkLogController extends AdminController
             'billed' => isset($_POST['billed']) ? 1 : 0,
         ]);
         $this->redirect('/work-logs');
+    }
+
+    private function updateBilling(): never
+    {
+        $status = $_POST['billed_status'] ?? null;
+        if (!WorkLogBillingForm::validToken($_POST['billing_token'] ?? null) || !in_array($status, ['0', '1'], true)) {
+            http_response_code(400);
+            exit('Zahtjev za promjenu naplate nije valjan.');
+        }
+
+        $returnUrl = is_string($_POST['return_to'] ?? null) ? $_POST['return_to'] : '';
+        $target = parse_url($returnUrl, PHP_URL_PATH);
+        $target = $target === '/reports' ? '/reports' : '/work-logs';
+        parse_str((string) parse_url($returnUrl, PHP_URL_QUERY), $filters);
+        $filters = array_intersect_key($filters, array_flip(['client_id', 'period', 'range', 'billing', 'month']));
+        $filters = array_filter($filters, 'is_string');
+        $returnTo = $target . ($filters === [] ? '' : '?' . http_build_query($filters));
+
+        $repo = new WorkLogBillingRepository();
+        $entryId = (int) ($_POST['entry_id'] ?? 0);
+        if ($entryId > 0) {
+            $changed = $repo->setForEntry($entryId, $status === '1');
+        } else {
+            $clientId = (int) ($_POST['billing_client_id'] ?? 0);
+            $month = WorkLogBillingForm::month((string) ($_POST['billing_month'] ?? ''));
+            if ($clientId <= 0 || $month === null) {
+                $_SESSION['work_billing_notice'] = 'Odaberite klijenta i valjan mjesec.';
+                $this->redirect($returnTo);
+            }
+            $changed = $repo->setForMonth($clientId, $month, $status === '1');
+        }
+
+        $_SESSION['work_billing_notice'] = 'Promijenjen status naplate za zapise: ' . $changed . '.';
+        $this->redirect($returnTo);
     }
 
     public function delete(): void
@@ -153,15 +204,19 @@ final class WorkLogController extends AdminController
         exit;
     }
 
-    private function indexContent(array $rows, array $clients, int $selectedClientId, bool $showBilled): string
+    private function indexContent(array $rows, array $clients, int $selectedClientId, string $billing, string $month): string
     {
         if ($selectedClientId > 0) {
             $rows = array_values(array_filter($rows, static fn(array $row): bool => (int) ($row['client_id'] ?? 0) === $selectedClientId));
         }
 
-        if ($showBilled) {
-            $rows = array_values(array_filter($rows, static fn(array $row): bool => (int) ($row['billed'] ?? 0) === 1));
+        if (in_array($billing, ['billed', 'unbilled'], true)) {
+            $rows = array_filter($rows, static fn(array $row): bool => WorkLogBilling::isBilled($row) === ($billing === 'billed'));
         }
+        if ($month !== '') {
+            $rows = array_filter($rows, static fn(array $row): bool => str_starts_with((string) ($row['work_date'] ?? ''), $month . '-'));
+        }
+        $returnTo = '/work-logs?' . http_build_query(['client_id' => $selectedClientId, 'billing' => $billing, 'month' => $month]);
 
         $groups = [];
         foreach ($rows as $row) {
@@ -182,8 +237,6 @@ final class WorkLogController extends AdminController
             .work-page{max-width:820px}
             .work-filters{display:flex;gap:12px;align-items:end;margin-bottom:22px;flex-wrap:wrap}
             .work-filters select{width:220px}
-            .work-filter-toggle{height:40px;display:inline-flex;align-items:center;gap:8px;border:1px solid #d8e0ec;border-radius:9px;padding:0 16px;background:#fff;color:#14213d;font-weight:800;box-shadow:0 2px 8px rgba(15,23,42,.04);cursor:pointer}
-            .work-filter-toggle input{width:16px;height:16px;accent-color:#3f6df6}
             .work-card{padding:14px 16px}
             .work-card-actions{display:flex;align-items:center;gap:8px}
             .work-task{display:grid;grid-template-columns:26px 1fr 72px;gap:8px;align-items:start;padding:7px 0;font-size:13px}
@@ -191,7 +244,7 @@ final class WorkLogController extends AdminController
             .work-task-number{color:#8795ad;font-weight:700}
             .work-task-desc{line-height:1.45;color:#14213d}
             .work-task-duration{color:#8a98b0;font-weight:700;text-align:right;white-space:nowrap}
-            @media (max-width:760px){.work-page{max-width:none}.work-filters select,.work-filters .btn,.work-filter-toggle{width:100%}.work-task{grid-template-columns:24px 1fr}.work-task-duration{grid-column:2;text-align:left}}
+            @media (max-width:760px){.work-page{max-width:none}.work-filters select,.work-filters .btn{width:100%}.work-task{grid-template-columns:24px 1fr}.work-task-duration{grid-column:2;text-align:left}}
         </style>
 
         <form method="get" action="/work-logs" class="work-filters" data-auto-filter>
@@ -206,21 +259,30 @@ final class WorkLogController extends AdminController
                     <?php endforeach; ?>
                 </select>
             </div>
-            <label class="work-filter-toggle">
-                <input type="checkbox" name="billed" value="1" <?= $showBilled ? 'checked' : '' ?>>
-                Prikaži naplaćene
+            <label>Mjesec
+                <input class="input" type="month" name="month" value="<?= htmlspecialchars($month, ENT_QUOTES, 'UTF-8') ?>">
             </label>
-            <?php if ($selectedClientId > 0 || $showBilled): ?>
+            <label>Naplata
+                <select class="input" name="billing">
+                    <option value="all" <?= $billing === 'all' ? 'selected' : '' ?>>Svi radovi</option>
+                    <option value="unbilled" <?= $billing === 'unbilled' ? 'selected' : '' ?>>Nenaplaćeni</option>
+                    <option value="billed" <?= $billing === 'billed' ? 'selected' : '' ?>>Naplaćeni</option>
+                </select>
+            </label>
+            <?php if ($selectedClientId > 0 || $billing !== 'all' || $month !== ''): ?>
                 <a class="btn secondary" href="/work-logs">Poništi</a>
             <?php endif; ?>
         </form>
+
+        <?= WorkLogBillingForm::notice() ?>
+        <?= WorkLogBillingForm::bulk($clients, $selectedClientId, $month ?: date('Y-m'), $returnTo) ?>
 
         <script>
         (function () {
             const form = document.querySelector('[data-auto-filter]');
             if (!form) return;
 
-            form.querySelectorAll('select, input[type="checkbox"]').forEach((field) => {
+            form.querySelectorAll('select, input[type="month"]').forEach((field) => {
                 field.addEventListener('change', function () {
                     if (form.requestSubmit) {
                         form.requestSubmit();
@@ -266,9 +328,7 @@ final class WorkLogController extends AdminController
                                         <div class="work-task-number"><?= (int) $index + 1 ?>.</div>
                                         <div class="work-task-desc">
                                             <?= htmlspecialchars((string) ($item['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
-                                            <?php if ((int) ($item['billed'] ?? 0) === 1): ?>
-                                                <span class="chip green" style="margin-left:8px">Naplaćeno</span>
-                                            <?php endif; ?>
+                                            <?= WorkLogBillingForm::entry($item, $returnTo) ?>
                                         </div>
                                         <div class="work-task-duration"><?= (int) ($item['duration_minutes'] ?? 0) ?> min</div>
                                     </div>
@@ -344,13 +404,14 @@ final class WorkLogController extends AdminController
         ][(int) date('N', $timestamp)] ?? '';
     }
 
-    private function formContent(array $clients, int $selectedClientId, string $selectedDate, ?array $row, array $existingRows = []): string
+    private function formContent(array $clients, int $selectedClientId, string $selectedDate, ?array $row, array $existingRows = [], bool $fromClient = false): string
     {
         $singleMode = $row !== null;
         $existingMinutes = array_sum(array_map(static fn(array $item): int => (int) ($item['duration_minutes'] ?? 0), $existingRows));
         ob_start();
         ?>
         <form method="post" action="<?= $singleMode ? '/work-logs/update?id=' . (int) $row['id'] : '/work-logs' ?>" class="content" id="work-form">
+            <?php if ($fromClient): ?><input type="hidden" name="from_client" value="1"><?php endif; ?>
             <section class="panel pad">
                 <div class="section-title">
                     <h2><?= $singleMode ? 'Uredi rad' : 'Novi rad' ?></h2>
@@ -463,6 +524,7 @@ final class WorkLogController extends AdminController
                     const params = new URLSearchParams();
                     params.set('client_id', clientSelect.value);
                     params.set('work_date', dateInput.value);
+                    if (form.querySelector('input[name="from_client"]')) params.set('from_client', '1');
                     window.location.href = '/work-logs/create?' + params.toString();
                 }
 

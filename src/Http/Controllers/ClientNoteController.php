@@ -47,7 +47,7 @@ final class ClientNoteController extends AdminController
         $this->renderPage(
             (string) ($client['name'] ?? 'Klijent'),
             'Bilješke o klijentu — ' . count($notes) . ' zapisa',
-            $this->detailContent($client, $notes, $category, $importance, $showForm, $repository),
+            $this->detailContent($client, $notes, $category, $importance, $showForm, $repository, $showForm && ($_GET['from_client'] ?? '') === '1'),
             'notes',
             $actions,
             'notes-detail-page'
@@ -71,6 +71,9 @@ final class ClientNoteController extends AdminController
                 'importance' => (string) ($_POST['importance'] ?? 'normal'),
                 'pinned' => !empty($_POST['pinned']),
             ]);
+            if (($_POST['from_client'] ?? '') === '1') {
+                $this->redirect('/clients/detail?id=' . $clientId);
+            }
         }
 
         $this->redirect('/notes/client?' . http_build_query(['client_id' => $clientId]));
@@ -142,7 +145,7 @@ final class ClientNoteController extends AdminController
      * @param array<string, mixed> $client
      * @param array<int, array<string, mixed>> $notes
      */
-    private function detailContent(array $client, array $notes, string $category, string $importance, bool $showForm, ClientNoteRepository $repository): string
+    private function detailContent(array $client, array $notes, string $category, string $importance, bool $showForm, ClientNoteRepository $repository, bool $fromClient = false): string
     {
         $clientId = (int) ($client['id'] ?? 0);
         $categoryOptions = $repository->categoryOptions();
@@ -209,6 +212,7 @@ final class ClientNoteController extends AdminController
             <section class="panel pad notes-form-panel">
                 <form method="post" action="/notes" class="notes-form-grid">
                     <input type="hidden" name="client_id" value="<?= $clientId ?>">
+                    <?php if ($fromClient): ?><input type="hidden" name="from_client" value="1"><?php endif; ?>
                     <div>
                         <label>Naslov</label>
                         <input class="input" name="title" required placeholder="Npr. Unos termina">

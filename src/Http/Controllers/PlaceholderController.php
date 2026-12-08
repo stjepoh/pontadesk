@@ -7,6 +7,7 @@ use App\Database\Connection;
 use App\Repositories\ClientRepository;
 use App\Repositories\WorkLogRepository;
 use App\Support\WorkLogBilling;
+use App\Support\WorkLogBillingForm;
 
 require_once __DIR__ . '/../../Support/Pdf/tcpdf.php';
 
@@ -448,6 +449,8 @@ final class PlaceholderController extends AdminController
             'client_id' => $clientId,
             'billing' => $billing,
         ]);
+        $returnTo = '/reports?' . http_build_query(['period' => $period, 'range' => $range, 'client_id' => $clientId, 'billing' => $billing]);
+        $billingMonth = $period === 'monthly' && WorkLogBillingForm::month($range) !== null ? $range : date('Y-m');
 
         ob_start();
         ?>
@@ -543,6 +546,9 @@ final class PlaceholderController extends AdminController
                 </form>
             </section>
 
+            <?= WorkLogBillingForm::notice() ?>
+            <?= WorkLogBillingForm::bulk($clients, $clientId, $billingMonth, $returnTo) ?>
+
             <section class="reports-summary">
                 <div class="panel reports-stat">
                     <div class="icon">📅</div>
@@ -570,7 +576,7 @@ final class PlaceholderController extends AdminController
                         <th>Opis</th>
                         <th>Sati</th>
                         <th>Iznos</th>
-                        <th>Naplaćeno</th>
+                        <th>Naplata</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -601,10 +607,15 @@ final class PlaceholderController extends AdminController
                             <?php endif; ?>
                             <tr>
                                 <td></td>
-                                <td><?= htmlspecialchars((string) ($row['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td>
+                                    <?php if ($clientId <= 0): ?>
+                                        <div class="muted"><?= htmlspecialchars((string) ($row['client_name'] ?? $this->clientNameById($clients, (int) ($row['client_id'] ?? 0))), ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php endif; ?>
+                                    <?= htmlspecialchars((string) ($row['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                </td>
                                 <td><?= htmlspecialchars(number_format(((int) ($row['duration_minutes'] ?? 0)) / 60, 1, ',', '.'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="reports-amount"><?= htmlspecialchars(number_format((float) ($row['amount'] ?? 0), 2, ',', '.'), ENT_QUOTES, 'UTF-8') ?> €</td>
-                                <td><span class="chip <?= ((int) ($row['billed'] ?? 0) === 1) ? 'green' : 'gray' ?>"><?= ((int) ($row['billed'] ?? 0) === 1) ? 'Da' : 'Ne' ?></span></td>
+                                <td><?= WorkLogBillingForm::entry($row, $returnTo) ?></td>
                             </tr>
                         <?php endforeach; ?>
                         <tr class="reports-total-row">

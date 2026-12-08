@@ -18,7 +18,7 @@ final class ClientTaskController extends AdminController
         $clientId = (int) ($_GET['client_id'] ?? 0);
 
         $openAddForm = $clientId > 0 && (string) ($_GET['add'] ?? '') === '1';
-        $content = $this->content($clients, $tasks, $status, $clientId, $openAddForm);
+        $content = $this->content($clients, $tasks, $status, $clientId, $openAddForm, $openAddForm && ($_GET['from_client'] ?? '') === '1');
         $this->renderPage(
             'Zadaci po klijentima',
             $this->subtitle($tasks),
@@ -39,6 +39,9 @@ final class ClientTaskController extends AdminController
 
         if ($clientId > 0 && $title !== '') {
             (new ClientTaskRepository())->create($clientId, $title, $priority);
+            if (($_POST['from_client'] ?? '') === '1') {
+                $this->redirect('/clients/detail?id=' . $clientId);
+            }
         }
 
         $this->redirect($this->backUrl($clientId));
@@ -70,7 +73,7 @@ final class ClientTaskController extends AdminController
         $this->redirect($this->backUrl($clientId));
     }
 
-    private function content(array $clients, array $tasks, string $status, int $clientId, bool $openAddForm): string
+    private function content(array $clients, array $tasks, string $status, int $clientId, bool $openAddForm, bool $fromClient = false): string
     {
         $groups = $this->groups($clients, $tasks, $status, $clientId);
         $openCount = count(array_filter($tasks, static fn(array $task): bool => (int) ($task['done'] ?? 0) === 0));
@@ -162,6 +165,7 @@ final class ClientTaskController extends AdminController
                             <summary>+ Dodaj zadatak</summary>
                             <form method="post" action="/tasks" class="todo-add-form">
                                 <input type="hidden" name="client_id" value="<?= (int) $client['id'] ?>">
+                                <?php if ($fromClient): ?><input type="hidden" name="from_client" value="1"><?php endif; ?>
                                 <input class="input" name="title" required placeholder="Upiši novi zadatak...">
                                 <select class="input" name="priority">
                                     <option value="normal">Normalno</option>

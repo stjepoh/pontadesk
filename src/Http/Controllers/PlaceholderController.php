@@ -86,7 +86,7 @@ final class PlaceholderController extends AdminController
                  ORDER BY expiry_notifications.active DESC, expiry_notifications.expires_on ASC, clients.name ASC'
             )->fetchAll();
         } catch (\Throwable) {
-            $error = 'Notifikacije trenutno nije moguce ucitati. Provjerite produkcijski PHP log.';
+            $error = 'Rokove trenutačno nije moguće učitati.';
         }
 
         $formToken = bin2hex(random_bytes(16));
@@ -94,7 +94,7 @@ final class PlaceholderController extends AdminController
         $actions = '<a class="btn notifications-add-button" href="/notifications?add=1"><span>+</span> Nova stavka</a>';
         $counts = $this->notificationFilterCounts($rows);
         $this->renderPage(
-            'Notifikacije',
+            'Rokovi',
             'Evidencija licenci, servisa i drugih stavki kojima istjece rok.',
             $this->notificationsStableContent($clients, $this->filterNotificationRows($rows, $filter), (string) ($_GET['add'] ?? '') === '1', $error, $formToken, $filter, $counts),
             'notifications',
@@ -223,7 +223,7 @@ final class PlaceholderController extends AdminController
                 <section class="panel notifications-error"><?= htmlspecialchars($error, ENT_QUOTES, 'UTF-8') ?></section>
             <?php endif; ?>
 
-            <nav class="notifications-tabs" aria-label="Filter notifikacija">
+            <nav class="notifications-tabs" aria-label="Filtriraj rokove">
                 <?php foreach ($tabs as $value => $label): ?>
                     <a class="notifications-tab <?= $filter === $value ? 'active' : '' ?>" href="/notifications?filter=<?= htmlspecialchars($value, ENT_QUOTES, 'UTF-8') ?>">
                         <?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?>

@@ -42,7 +42,7 @@ final class WorkLogController extends AdminController
 
         $this->renderPage(
             'Novi rad',
-            'Dodavanje više zadataka za isti klijent i datum.',
+            'Unos zadataka za jednog klijenta i datum.',
             $this->formContent($clients, $selectedClientId, $selectedDate, null, $existingRows),
             'work',
             '',

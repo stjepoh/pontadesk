@@ -19,11 +19,11 @@ final class ClientTaskController extends AdminController
 
         $content = $this->content($clients, $tasks, $status, $clientId);
         $this->renderPage(
-            'To-Do po klijentima',
+            'Zadaci po klijentima',
             $this->subtitle($tasks),
             $content,
             'tasks',
-            '<a class="btn secondary" href="' . htmlspecialchars($this->mailto($tasks), ENT_QUOTES, 'UTF-8') . '">✉ Pošalji na email</a>',
+            '<a class="btn secondary" href="' . htmlspecialchars($this->mailto($tasks), ENT_QUOTES, 'UTF-8') . '">Pošalji e-poštom</a>',
             'todo-page'
         );
     }

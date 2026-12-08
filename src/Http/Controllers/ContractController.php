@@ -180,35 +180,30 @@ final class ContractController extends AdminController
             'status' => $newStatus,
             'client_id' => $clientId,
         ]);
-        $createUrl = '/contracts/create?' . http_build_query(array_filter([
-            'client_id' => $clientId > 0 ? $clientId : null,
-            'status' => $status !== 'all' ? $status : null,
-        ]));
-
         ob_start();
         ?>
         <style>
-            .contracts-toolbar{display:flex;justify-content:space-between;gap:14px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+            .contracts-toolbar{margin-bottom:16px}
             .contracts-filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
             .contracts-tab{height:36px;display:inline-flex;align-items:center;justify-content:center;border-radius:10px;padding:0 14px;font-size:13px;font-weight:800;color:#64748b;background:#fff;border:1px solid #dbe3ee}
             .contracts-tab.active{background:#3869f4;color:#fff;border-color:#3869f4;box-shadow:0 8px 18px rgba(56,105,244,.24)}
             .contracts-client-filter{width:240px;height:36px;border-radius:10px;font-size:13px;padding:7px 10px}
             .contracts-name{display:grid;gap:3px}
             .contracts-number{font-size:12px;color:#6f7f97}
-            .contracts-dates{display:grid;gap:3px}
-            .contracts-start{font-size:12px;color:#6f7f97}
+            .contracts-dates{display:grid;gap:3px;white-space:nowrap}
+            .contracts-start{font-size:12px;color:#52647e}
             .contracts-actions{display:flex;gap:8px;flex-wrap:wrap}
             .contracts-action-danger{background:#fff1f1;color:#b42323}
-            @media (max-width:760px){.contracts-toolbar{align-items:stretch}.contracts-filters,.contracts-client-filter,.contracts-toolbar .btn{width:100%}.contracts-tab{flex:1}.contracts-table-wrap{overflow:auto}}
+            @media (max-width:760px){.contracts-filters,.contracts-client-filter{width:100%}.contracts-tab{flex:1}}
         </style>
 
         <section class="panel pad contracts-toolbar">
             <form method="get" action="/contracts" class="contracts-filters" data-contracts-filter>
                 <?php foreach ($statusOptions as $value => $label): ?>
-                    <a class="contracts-tab <?= $status === $value ? 'active' : '' ?>" href="<?= htmlspecialchars($statusUrl($value), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></a>
+                    <a class="contracts-tab <?= $status === $value ? 'active' : '' ?>" <?= $status === $value ? 'aria-current="page"' : '' ?> href="<?= htmlspecialchars($statusUrl($value), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></a>
                 <?php endforeach; ?>
                 <input type="hidden" name="status" value="<?= htmlspecialchars($status, ENT_QUOTES, 'UTF-8') ?>">
-                <select class="input contracts-client-filter" name="client_id">
+                <select class="input contracts-client-filter" name="client_id" aria-label="Filtriraj po klijentu">
                     <option value="0">Svi klijenti</option>
                     <?php foreach ($clients as $client): ?>
                         <option value="<?= (int) $client['id'] ?>" <?= $clientId === (int) $client['id'] ? 'selected' : '' ?>>
@@ -217,11 +212,10 @@ final class ContractController extends AdminController
                     <?php endforeach; ?>
                 </select>
             </form>
-            <a class="btn" href="<?= htmlspecialchars($createUrl, ENT_QUOTES, 'UTF-8') ?>">+ Novi ugovor</a>
         </section>
 
         <section class="panel">
-            <div class="contracts-table-wrap">
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Popis ugovora">
             <table>
                 <thead>
                 <tr>
@@ -263,8 +257,8 @@ final class ContractController extends AdminController
                             </td>
                             <td>
                                 <div class="contracts-dates">
-                                    <strong><?= htmlspecialchars($this->formatDate((string) ($row['end_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></strong>
                                     <span class="contracts-start">od <?= htmlspecialchars($this->formatDate((string) ($row['start_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
+                                    <strong>do <?= htmlspecialchars($this->formatDate((string) ($row['end_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></strong>
                                 </div>
                             </td>
                             <td><span class="chip <?= (string) ($row['status'] ?? '') === 'active' ? 'green' : 'gray' ?>"><?= htmlspecialchars($this->statusLabel((string) ($row['status'] ?? 'active')), ENT_QUOTES, 'UTF-8') ?></span></td>

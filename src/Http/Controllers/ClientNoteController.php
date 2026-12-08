@@ -16,8 +16,8 @@ final class ClientNoteController extends AdminController
         $counts = (new ClientNoteRepository())->countsByClient();
 
         $this->renderPage(
-            'Specifičnosti klijenata',
-            'Odaberite klijenta za pregled specifičnosti',
+            'Bilješke o klijentima',
+            'Odaberite klijenta za pregled bilješki.',
             $this->indexContent($clients, $counts),
             'notes',
             '',
@@ -46,7 +46,7 @@ final class ClientNoteController extends AdminController
 
         $this->renderPage(
             (string) ($client['name'] ?? 'Klijent'),
-            'Specifičnosti klijenta — ' . count($notes) . ' zapisa',
+            'Bilješke o klijentu — ' . count($notes) . ' zapisa',
             $this->detailContent($client, $notes, $category, $importance, $showForm, $repository),
             'notes',
             $actions,
@@ -129,7 +129,7 @@ final class ClientNoteController extends AdminController
                 <article class="notes-client-row">
                     <a class="notes-client-name" href="<?= $this->h($detailUrl) ?>"><?= $this->h((string) ($client['name'] ?? 'Klijent')) ?></a>
                     <span class="notes-count"><?= $count ?> zapisa</span>
-                    <a class="notes-plus" href="<?= $this->h($addUrl) ?>" title="Dodaj specifičnost">+</a>
+                    <a class="notes-plus" href="<?= $this->h($addUrl) ?>" aria-label="Dodaj bilješku" title="Dodaj bilješku">+</a>
                 </article>
             <?php endforeach; ?>
         </section>
@@ -230,7 +230,7 @@ final class ClientNoteController extends AdminController
                         </select>
                     </div>
                     <label class="notes-pinned-field"><input type="checkbox" name="pinned" value="1"> Istaknuto</label>
-                    <textarea class="input" name="content" placeholder="Upiši specifičnost, upute, pristupe ili sve što treba ostati zapamćeno za ovog klijenta..."></textarea>
+                    <textarea class="input" name="content" placeholder="Upiši bilješku ili upute za ovog klijenta…"></textarea>
                     <div class="notes-form-actions">
                         <button class="btn" type="submit">Spremi</button>
                         <a class="btn secondary" href="<?= $this->h($baseUrl) ?>">Odustani</a>
@@ -242,7 +242,7 @@ final class ClientNoteController extends AdminController
         <section class="notes-cards">
             <?php if ($notes === []): ?>
                 <div class="panel notes-empty-detail">
-                    Nema zapisa za odabrane filtere. Kliknite <strong>Dodaj</strong> za unos prve specifičnosti.
+                    Nema bilješki za odabrane filtre.
                 </div>
             <?php endif; ?>
 
@@ -252,7 +252,7 @@ final class ClientNoteController extends AdminController
                 $noteCategory = (string) ($note['category'] ?? 'other');
                 ?>
                 <article class="notes-card importance-<?= $this->h($noteImportance) ?>">
-                    <form method="post" action="/notes/delete" class="notes-delete" onsubmit="return confirm('Obrisati ovu specifičnost?')">
+                    <form method="post" action="/notes/delete" class="notes-delete" onsubmit="return confirm('Obrisati ovu bilješku?')">
                         <input type="hidden" name="id" value="<?= (int) ($note['id'] ?? 0) ?>">
                         <input type="hidden" name="client_id" value="<?= $clientId ?>">
                         <button type="submit" title="Obriši">Obriši</button>

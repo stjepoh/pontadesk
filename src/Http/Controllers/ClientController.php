@@ -15,7 +15,7 @@ final class ClientController extends AdminController
         $this->requireAdmin();
         $search = trim((string) ($_GET['search'] ?? ''));
         $clients = (new ClientRepository())->all($search);
-        $this->renderPage('Klijenti', 'Upravljanje šifarnikom klijenata i osnovnim podacima.', $this->indexContent($clients, $search), 'clients');
+        $this->renderPage('Klijenti', '', $this->indexContent($clients, $search), 'clients', '<a class="btn" href="/clients/create">+ Novi klijent</a>');
     }
 
     public function create(): void
@@ -120,25 +120,24 @@ final class ClientController extends AdminController
                 <form class="searchbar" method="get" action="/clients" style="flex:1">
                     <div class="searchwrap">
                         <span class="searchicon">⌕</span>
-                        <input class="input" type="text" name="search" value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>" placeholder="Pretraži klijente...">
+                        <input class="input" type="text" name="search" aria-label="Pretraži klijente" value="<?= htmlspecialchars($search, ENT_QUOTES, 'UTF-8') ?>" placeholder="Pretraži klijente…">
                     </div>
                     <button class="btn" type="submit">Traži</button>
-                    <a class="btn secondary" href="/clients">Reset</a>
+                    <a class="btn secondary" href="/clients">Očisti pretragu</a>
                 </form>
-                <a class="btn" href="/clients/create">+ Novi klijent</a>
             </div>
         </section>
 
-        <section class="panel">
+        <section class="panel table-scroll" tabindex="0" aria-label="Popis klijenata">
             <table>
                 <thead>
                 <tr>
                     <th>Naziv</th>
                     <th>Kategorija</th>
                     <th>Kontakt</th>
-                    <th>Email</th>
-                    <th>Cijena/sat</th>
-                    <th>Akcije</th>
+                    <th>E-pošta</th>
+                    <th>Cijena po satu</th>
+                    <th>Radnje</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -154,7 +153,7 @@ final class ClientController extends AdminController
                             <td style="color:#2b9c3d;font-weight:700"><?= number_format((float) ($client['hourly_rate'] ?? 0), 2, ',', '.') ?> €</td>
                             <td>
                                 <div class="actions">
-                                    <a class="chip" href="/clients/detail?id=<?= (int) $client['id'] ?>">Detalj</a>
+                                    <a class="chip" href="/clients/detail?id=<?= (int) $client['id'] ?>">Otvori</a>
                                     <a class="chip" href="/clients/edit?id=<?= (int) $client['id'] ?>">Uredi</a>
                                     <a class="chip gray" href="/clients/delete?id=<?= (int) $client['id'] ?>" onclick="return confirm('Obrisati klijenta?')">Briši</a>
                                 </div>

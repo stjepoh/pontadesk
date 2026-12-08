@@ -26,29 +26,31 @@ final class Page
         echo '<style>
             :root{--panel:#fff;--nav:#0d1629;--nav2:#17233d;--text:#10233f;--muted:#6f7f97;--line:#dbe3ee;--blue:#3f6df6;--blue2:#5a82ff;--green:#1fae57;--red:#e74b4b;--shadow:0 10px 30px rgba(16,35,63,.08)}
             *{box-sizing:border-box}
-            body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:linear-gradient(180deg,#f7f9fc 0,#eef3f9 100%);color:var(--text)}
+            body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#f4f6fa;color:var(--text)}
             a{text-decoration:none;color:inherit}
-            .topbar{height:46px;background:linear-gradient(180deg,var(--nav) 0,var(--nav2) 100%);color:#fff;display:flex;align-items:center;padding:0 18px;position:sticky;top:0;z-index:50;box-shadow:0 8px 24px rgba(3,8,20,.16)}
-            .brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px}
-            .brand-logo{width:28px;height:28px;border-radius:8px;object-fit:cover;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.16)}
-            .brand-badge{width:18px;height:18px;border-radius:6px;background:linear-gradient(180deg,var(--blue2),var(--blue));display:grid;place-items:center;font-size:11px}
-            .nav{display:flex;align-items:center;gap:6px;margin:0 auto;padding:0 18px;overflow:auto}
-            .nav a{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:9px;color:rgba(255,255,255,.78);font-size:13px;font-weight:700;white-space:nowrap}
-            .nav-ico{display:inline-grid;place-items:center;width:15px;font-size:14px;line-height:1;opacity:.9}
-            .nav-label{display:inline}
-            .nav a.active{background:linear-gradient(180deg,#4d79ff 0,#3566f1 100%);color:#fff;box-shadow:0 8px 18px rgba(65,106,238,.3)}
-            .nav a:hover{background:rgba(255,255,255,.06);color:#fff}
-            .top-actions{display:flex;align-items:center;gap:10px}
-            .icon-btn{width:30px;height:30px;border-radius:10px;border:1px solid rgba(255,255,255,.14);display:grid;place-items:center;color:#fff;background:rgba(255,255,255,.04)}
-            .page{max-width:1180px;margin:0 auto;padding:24px 22px 46px}
-            .hero{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:22px}
+            .app-shell{display:grid;grid-template-columns:184px minmax(0,1fr);min-height:100vh}
+            .topbar{position:sticky;top:0;align-self:start;display:flex;flex-direction:column;gap:24px;height:100dvh;overflow:auto;background:var(--nav);color:#fff;padding:22px 14px;z-index:50}
+            .brand{display:flex;align-items:center;gap:10px;padding:0 8px;font-weight:800;font-size:16px}
+            .brand-logo{width:32px;height:32px;border-radius:9px;object-fit:cover;background:#fff}
+            .nav{display:grid;gap:4px}
+            .nav a,.logout-link{display:flex;align-items:center;min-height:40px;gap:9px;padding:8px 10px;border-radius:8px;color:#c6d1e2;font-size:14px;font-weight:650}
+            .nav-ico{display:grid;flex:0 0 17px;place-items:center;font-size:15px;line-height:1}
+            .nav a:hover,.logout-link:hover{background:#233450;color:#fff}
+            .nav a.active{background:#244886;color:#fff}
+            .top-actions{margin-top:auto;border-top:1px solid #2a3952;padding-top:10px}
+            :focus-visible{outline:2px solid #4d79ff;outline-offset:3px}
+            .topbar :focus-visible{outline-color:#a8c3ff}
+            .page{width:100%;min-width:0;max-width:1280px;margin:0 auto;padding:30px clamp(20px,3vw,40px) 48px}
+            .hero{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:22px;padding-bottom:18px;border-bottom:1px solid var(--line)}
             .hero h1{margin:0;font-size:30px;line-height:1.08;letter-spacing:-.02em}
-            .hero p{margin:5px 0 0;color:var(--muted);font-size:13px}
+            .hero p{margin:6px 0 0;color:#52647e;font-size:14px}
             .hero-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
             .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 16px rgba(16,35,63,.05)}
             .panel.pad{padding:18px}
-            .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:40px;padding:0 14px;border-radius:12px;background:linear-gradient(180deg,var(--blue2),var(--blue));color:#fff;font-weight:700;border:0}
+            .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 14px;border-radius:9px;background:#315bd5;color:#fff;font:inherit;font-weight:700;border:0;cursor:pointer}
+            .btn:hover{background:#2448b7}
             .btn.secondary{background:#fff;color:var(--text);border:1px solid var(--line)}
+            .btn.secondary:hover{background:#eff4fc}
             .input,select,textarea{width:100%;border:1px solid var(--line);background:#fff;color:var(--text);border-radius:12px;padding:10px 12px;font-size:14px;outline:none;box-shadow:0 1px 2px rgba(16,35,63,.03)}
             .input:focus,select:focus,textarea:focus{border-color:#b7c9ff;box-shadow:0 0 0 4px rgba(63,109,246,.10)}
             .section-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 16px}
@@ -56,8 +58,11 @@ final class Page
             .muted{color:var(--muted)}
             .content{display:grid;gap:18px}
             table{width:100%;border-collapse:separate;border-spacing:0}
+            .table-scroll{overflow:auto}
+            .table-scroll table{min-width:660px}
             thead th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#6d7e96;text-align:left;padding:12px 12px;border-bottom:1px solid var(--line);background:#fbfcfe}
             tbody td{padding:12px 12px;border-bottom:1px solid #edf1f6;vertical-align:middle;font-size:14px}
+            tbody tr:last-child td{border-bottom:0}
             tbody tr:hover{background:#fbfdff}
             .actions{display:flex;gap:8px;flex-wrap:wrap}
             .chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:#eef4ff;color:#3761db;font-weight:700;font-size:12px}
@@ -85,27 +90,48 @@ final class Page
             .date-field .date-toggle:hover{background:#dfe9ff}
             .date-field:hover .date-display,.date-field:focus-within .date-display{border-color:#9cb7ff;box-shadow:0 0 0 4px rgba(63,109,246,.10)}
             .date-help{font-size:12px;color:var(--muted);margin-top:6px}
-            @media (max-width: 1080px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr 1fr}.hero{flex-direction:column;align-items:flex-start}}
-            @media (max-width: 760px){.page{padding:16px}.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}.hero{align-items:flex-start}.hero h1{font-size:28px}.topbar{padding:0 10px}.brand span:last-child{display:none}.nav{gap:4px;padding:0 8px}.nav a{padding:8px 8px}.nav-label{display:none}.nav-ico{width:auto;font-size:17px}.hero-actions{width:100%}.hero-actions .btn{width:100%}}
+            @media (max-width: 1100px){.grid-2,.grid-3,.grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+            @media (max-width: 900px){
+                .app-shell{display:block}
+                .topbar{position:static;height:auto;display:grid;grid-template-columns:1fr auto;gap:10px;padding:10px 16px}
+                .nav{grid-column:1/-1;grid-row:2;grid-template-columns:repeat(4,minmax(0,1fr))}
+                .nav a{justify-content:center}
+                .top-actions{margin:0;padding:0;border:0}
+            }
+            @media (max-width: 600px){
+                .topbar{padding:8px}
+                .nav a{padding:6px 3px;font-size:12px}
+                .nav-ico{display:none}
+                .page{padding:18px 14px 32px}
+                .grid-2,.grid-3,.grid-4{grid-template-columns:minmax(0,1fr)}
+                .hero{flex-direction:column;align-items:stretch}
+                .hero h1{font-size:26px}
+                .searchbar{flex-wrap:wrap}
+                .searchwrap{flex-basis:100%}
+            }
         </style></head><body>';
 
-        echo '<header class="topbar">';
-        echo '<div class="brand"><img class="brand-logo" src="/assets/img/ponta-app-logo.png" alt="PontaDesk"><span>PontaDesk</span></div>';
-        echo '<nav class="nav">';
+        echo '<div class="app-shell"><header class="topbar">';
+        echo '<div class="brand"><img class="brand-logo" src="/assets/img/ponta-app-logo.png" alt=""><span>PontaDesk</span></div>';
+        echo '<nav class="nav" aria-label="Glavni izbornik">';
         foreach ($navItems as $item) {
-            $active = !empty($item['active']) ? ' active' : '';
-            echo '<a class="' . $active . '" href="' . htmlspecialchars($item['href'], ENT_QUOTES, 'UTF-8') . '">'
+            $active = !empty($item['active']) ? ' class="active" aria-current="page"' : '';
+            echo '<a' . $active . ' href="' . htmlspecialchars($item['href'], ENT_QUOTES, 'UTF-8') . '">'
                 . '<span class="nav-ico" aria-hidden="true">' . htmlspecialchars((string) ($item['icon'] ?? ''), ENT_QUOTES, 'UTF-8') . '</span>'
                 . '<span class="nav-label">' . htmlspecialchars($item['label'], ENT_QUOTES, 'UTF-8') . '</span>'
                 . '</a>';
         }
         echo '</nav>';
-        echo '<div class="top-actions"><a class="icon-btn" href="/logout" title="Odjava">↗</a></div>';
+        echo '<div class="top-actions"><a class="logout-link" href="/logout">Odjava</a></div>';
         echo '</header>';
 
         $pageClassAttr = trim($pageClass) !== '' ? ' ' . htmlspecialchars($pageClass, ENT_QUOTES, 'UTF-8') : '';
         echo '<main class="page' . $pageClassAttr . '">';
-        echo '<div class="hero"><div><h1>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</h1><p>' . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . '</p></div>';
+        echo '<div class="hero"><div><h1>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</h1>';
+        if ($subtitle !== '') {
+            echo '<p>' . htmlspecialchars($subtitle, ENT_QUOTES, 'UTF-8') . '</p>';
+        }
+        echo '</div>';
         if ($actions !== '') {
             echo '<div class="hero-actions">' . $actions . '</div>';
         }
@@ -160,6 +186,6 @@ final class Page
             });
         });
         </script>';
-        echo '</main></body></html>';
+        echo '</main></div></body></html>';
     }
 }

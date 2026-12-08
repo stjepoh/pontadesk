@@ -34,9 +34,9 @@ abstract class AdminController
             ['label' => 'Ugovori', 'href' => '/contracts', 'key' => 'contracts', 'icon' => '📄'],
             ['label' => 'Radovi', 'href' => '/work-logs', 'key' => 'work', 'icon' => '🕒'],
             ['label' => 'Izvještaji', 'href' => '/reports', 'key' => 'reports', 'icon' => '📊'],
-            ['label' => 'To-Do', 'href' => '/tasks', 'key' => 'tasks', 'icon' => '☑'],
-            ['label' => 'Specifič.', 'href' => '/notes', 'key' => 'notes', 'icon' => '⚙'],
-            ['label' => 'Notif.', 'href' => '/notifications', 'key' => 'notifications', 'icon' => '🔔'],
+            ['label' => 'Zadaci', 'href' => '/tasks', 'key' => 'tasks', 'icon' => '☑'],
+            ['label' => 'Bilješke', 'href' => '/notes', 'key' => 'notes', 'icon' => '✎'],
+            ['label' => 'Rokovi', 'href' => '/notifications', 'key' => 'notifications', 'icon' => '🔔'],
         ];
 
         return array_map(static function (array $item) use ($active): array {

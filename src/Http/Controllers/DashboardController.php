@@ -146,7 +146,6 @@ final class DashboardController extends AdminController
             .dash-period-label strong{display:block;color:#0d1f3d;font-size:17px;margin-top:2px}
             .dash-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;align-items:start}
             .dash-card{min-height:238px;padding:22px 20px}
-            .dash-card.compact{min-height:96px;width:280px}
             .dash-card-head{display:flex;align-items:center;gap:16px}
             .dash-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;font-weight:800}
             .dash-icon.blue{background:#dfeaff;color:#3465f6}
@@ -167,12 +166,10 @@ final class DashboardController extends AdminController
             .dash-client-money-row .line{display:flex;justify-content:space-between;gap:12px;color:#3c4d67}
             .dash-client-money-row .line strong{color:#061a3b}
             .dash-client-money-row .sub{font-size:12px}
-            .dash-contract-row{display:grid;grid-template-columns:280px 1fr;gap:20px;align-items:start}
             .dash-contract-alert{padding:18px 20px;border-color:#ffb4b4;background:linear-gradient(180deg,#fff5f5 0,#ffe9e9 100%);box-shadow:0 10px 28px rgba(220,38,38,.12)}
             .dash-contract-alert-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:14px}
             .dash-contract-alert-title{display:flex;align-items:center;gap:10px;color:#b91c1c;font-size:18px;font-weight:900}
             .dash-contract-alert-title span{width:34px;height:34px;border-radius:11px;background:#dc2626;color:#fff;display:grid;place-items:center;font-weight:950}
-            .dash-contract-alert-sub{color:#7f1d1d;font-size:13px;margin-top:4px}
             .dash-contract-alert-link{color:#b91c1c;font-weight:800;font-size:13px}
             .dash-contract-alert-list{display:grid;gap:10px}
             .dash-contract-alert-row{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;padding:12px 14px;border:1px solid rgba(220,38,38,.18);border-radius:14px;background:rgba(255,255,255,.72)}
@@ -196,15 +193,80 @@ final class DashboardController extends AdminController
             .dash-tasks-link{color:#315ff4;font-size:14px}
             .dash-task-list{display:grid;gap:13px}
             .dash-task-row{display:grid;grid-template-columns:18px 18px 1fr 220px;gap:12px;align-items:center;font-size:14px;color:#213654}
-            .dash-task-check{width:16px;height:16px;border:2px solid #cbd7e7;border-radius:50%}
             .dash-task-flag{color:#cbd7e7;font-size:14px}
             .dash-task-flag.hot{color:#ff2c3a}
             .dash-task-client{text-align:right;color:#8a98b0;font-size:13px}
-            @media (max-width:1080px){.dash-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-filter{grid-template-columns:1fr 1fr}.dash-period-label{justify-self:start}.dash-contract-row,.dash-expiry{grid-template-columns:1fr}.dash-card.compact{width:auto}}
+            @media (max-width:1080px){.dash-filter{grid-template-columns:1fr 1fr}.dash-period-label{justify-self:start}}
             @media (max-width:760px){.dash-filter,.dash-stats{grid-template-columns:1fr}.dash-task-row{grid-template-columns:18px 18px 1fr}.dash-task-client{grid-column:3;text-align:left}.dash-card{min-height:auto}}
         </style>
 
         <div class="dashboard-shell">
+            <div class="dash-attention">
+                <article class="panel dash-contract-alert">
+                    <div class="dash-contract-alert-head">
+                        <div class="dash-contract-alert-title"><span aria-hidden="true">!</span> Ugovori pred istekom</div>
+                        <a class="dash-contract-alert-link" href="/contracts?status=active">Svi aktivni ugovori →</a>
+                    </div>
+                    <div class="dash-contract-alert-list">
+                        <?php if ($stats['expiring_contracts'] === []): ?>
+                            <div class="dash-expiry-empty">Nema ugovora koji istječu u sljedećih 30 dana.</div>
+                        <?php endif; ?>
+                        <?php foreach ($stats['expiring_contracts'] as $contract): ?>
+                            <a class="dash-contract-alert-row" href="/contracts/edit?id=<?= (int) $contract['id'] ?>&status=active">
+                                <span>
+                                    <strong><?= htmlspecialchars((string) $contract['contract_name'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <small><?= htmlspecialchars((string) $contract['client_name'], ENT_QUOTES, 'UTF-8') ?> · ističe <?= htmlspecialchars($this->formatDate((string) $contract['end_date']), ENT_QUOTES, 'UTF-8') ?></small>
+                                </span>
+                                <span class="dash-contract-days"><?= (int) $contract['days_left'] ?> dana</span>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                </article>
+                <section class="panel dash-expiry">
+                    <div class="dash-expiry-head">
+                        <div>
+                            <div class="dash-tasks-title"><span aria-hidden="true">⏳</span> Rokovi u sljedećih 30 dana</div>
+                        </div>
+                        <a class="dash-tasks-link" href="/notifications">Svi rokovi → <?php if (($stats['urgent_notifications'] ?? 0) > 0): ?><span class="dash-urgent-badge"><?= (int) $stats['urgent_notifications'] ?></span><?php endif; ?></a>
+                    </div>
+                    <div class="dash-expiry-list">
+                        <?php if (($stats['upcoming_notifications'] ?? []) === []): ?>
+                            <div class="dash-expiry-empty">Nema stavki koje istječu unutar sljedećih 30 dana.</div>
+                        <?php else: ?>
+                            <?php foreach ($stats['upcoming_notifications'] as $item): ?>
+                                <?php $urgent = (int) ($item['days_left'] ?? 0) <= 7; ?>
+                                <div class="dash-expiry-row <?= $urgent ? 'urgent' : '' ?>">
+                                    <div>
+                                        <strong><?= htmlspecialchars((string) ($item['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
+                                        <span><?= htmlspecialchars((string) ($item['item_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                    </div>
+                                    <div class="dash-expiry-date"><?= htmlspecialchars($this->formatDate((string) ($item['expires_on'] ?? '')), ENT_QUOTES, 'UTF-8') ?></div>
+                                </div>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </div>
+                </section>
+
+                <section class="panel dash-tasks">
+                    <div class="dash-tasks-head">
+                        <div class="dash-tasks-title"><span>☷</span> Otvoreni zadaci</div>
+                        <a class="dash-tasks-link" href="/tasks">Svi zadaci →</a>
+                    </div>
+                    <div class="dash-task-list">
+                        <?php if ($stats['tasks'] === []): ?>
+                            <div class="dash-expiry-empty">Nema otvorenih zadataka.</div>
+                        <?php endif; ?>
+                        <?php foreach ($stats['tasks'] as $task): ?>
+                            <div class="dash-task-row">
+                                <span class="dash-task-flag <?= !empty($task['hot']) ? 'hot' : '' ?>">⚐</span>
+                                <span><?= htmlspecialchars((string) $task['title'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="dash-task-client"><?= htmlspecialchars((string) $task['client_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                </section>
+            </div>
+
             <form class="panel dash-filter" method="get" action="/" data-dashboard-filter>
                 <div class="dash-field">
                     <label>Period</label>
@@ -248,7 +310,10 @@ final class DashboardController extends AdminController
                             <div class="dash-value"><?= (int) $stats['work_count'] ?></div>
                         </div>
                     </div>
-                    <?= $this->summaryList($stats['work_clients'], 'work_count', '') ?>
+                    <details class="dash-breakdown">
+                        <summary>Po klijentima</summary>
+                        <?= $this->summaryList($stats['work_clients'], 'work_count', '') ?>
+                    </details>
                 </article>
 
                 <article class="panel dash-card">
@@ -259,7 +324,10 @@ final class DashboardController extends AdminController
                             <div class="dash-value"><?= htmlspecialchars($this->hours((int) $stats['total_minutes'], false), ENT_QUOTES, 'UTF-8') ?></div>
                         </div>
                     </div>
-                    <?= $this->summaryList($stats['time_clients'], 'minutes', 'h') ?>
+                    <details class="dash-breakdown">
+                        <summary>Po klijentima</summary>
+                        <?= $this->summaryList($stats['time_clients'], 'minutes', 'h') ?>
+                    </details>
                 </article>
 
                 <article class="panel dash-card">
@@ -274,12 +342,12 @@ final class DashboardController extends AdminController
                             </div>
                         </div>
                     </div>
-                    <?= $this->moneyList($stats['amount_clients']) ?>
+                    <details class="dash-breakdown">
+                        <summary>Po klijentima</summary>
+                        <?= $this->moneyList($stats['amount_clients']) ?>
+                    </details>
                 </article>
-            </section>
-
-            <section class="dash-contract-row">
-                <article class="panel dash-card compact">
+                <article class="panel dash-card">
                     <div class="dash-card-head">
                         <div class="dash-icon indigo">▤</div>
                         <div>
@@ -291,72 +359,8 @@ final class DashboardController extends AdminController
                         </div>
                     </div>
                 </article>
-
-                <?php if (($stats['expiring_contracts'] ?? []) !== []): ?>
-                    <article class="panel dash-contract-alert">
-                        <div class="dash-contract-alert-head">
-                            <div>
-                                <div class="dash-contract-alert-title"><span aria-hidden="true">!</span> Ugovori pred istekom</div>
-                                <div class="dash-contract-alert-sub">Istječu u narednih 30 dana. Provjeriti obnovu ili novi ugovor.</div>
-                            </div>
-                            <a class="dash-contract-alert-link" href="/contracts?status=active">Svi aktivni ugovori →</a>
-                        </div>
-                        <div class="dash-contract-alert-list">
-                            <?php foreach ($stats['expiring_contracts'] as $contract): ?>
-                                <a class="dash-contract-alert-row" href="/contracts/edit?id=<?= (int) $contract['id'] ?>&status=active">
-                                    <span>
-                                        <strong><?= htmlspecialchars((string) $contract['contract_name'], ENT_QUOTES, 'UTF-8') ?></strong>
-                                        <small><?= htmlspecialchars((string) $contract['client_name'], ENT_QUOTES, 'UTF-8') ?> · ističe <?= htmlspecialchars($this->formatDate((string) $contract['end_date']), ENT_QUOTES, 'UTF-8') ?></small>
-                                    </span>
-                                    <span class="dash-contract-days"><?= (int) $contract['days_left'] ?> dana</span>
-                                </a>
-                            <?php endforeach; ?>
-                        </div>
-                    </article>
-                <?php endif; ?>
             </section>
 
-            <section class="panel dash-expiry">
-                <div class="dash-expiry-head">
-                    <div>
-                        <div class="dash-tasks-title"><span aria-hidden="true">⏳</span> Rokovi u sljedećih 30 dana</div>
-                    </div>
-                    <a class="dash-tasks-link" href="/notifications">Svi rokovi → <?php if (($stats['urgent_notifications'] ?? 0) > 0): ?><span class="dash-urgent-badge"><?= (int) $stats['urgent_notifications'] ?></span><?php endif; ?></a>
-                </div>
-                <div class="dash-expiry-list">
-                    <?php if (($stats['upcoming_notifications'] ?? []) === []): ?>
-                        <div class="dash-expiry-empty">Nema stavki koje istječu unutar sljedećih 30 dana.</div>
-                    <?php else: ?>
-                        <?php foreach ($stats['upcoming_notifications'] as $item): ?>
-                            <?php $urgent = (int) ($item['days_left'] ?? 0) <= 7; ?>
-                            <div class="dash-expiry-row <?= $urgent ? 'urgent' : '' ?>">
-                                <div>
-                                    <strong><?= htmlspecialchars((string) ($item['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
-                                    <span><?= htmlspecialchars((string) ($item['item_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
-                                </div>
-                                <div class="dash-expiry-date"><?= htmlspecialchars($this->formatDate((string) ($item['expires_on'] ?? '')), ENT_QUOTES, 'UTF-8') ?></div>
-                            </div>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </div>
-            </section>
-
-            <section class="panel dash-tasks">
-                <div class="dash-tasks-head">
-                    <div class="dash-tasks-title"><span>☷</span> Najstariji neodrađeni zadaci</div>
-                    <a class="dash-tasks-link" href="/tasks">Svi zadaci →</a>
-                </div>
-                <div class="dash-task-list">
-                    <?php foreach ($stats['tasks'] as $task): ?>
-                        <div class="dash-task-row">
-                            <span class="dash-task-check"></span>
-                            <span class="dash-task-flag <?= !empty($task['hot']) ? 'hot' : '' ?>">⚐</span>
-                            <span><?= htmlspecialchars((string) $task['title'], ENT_QUOTES, 'UTF-8') ?></span>
-                            <span class="dash-task-client"><?= htmlspecialchars((string) $task['client_name'], ENT_QUOTES, 'UTF-8') ?></span>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            </section>
         </div>
 
         <script>

@@ -20,7 +20,7 @@ final class WorkLogController extends AdminController
 
         $this->renderPage(
             'Radovi',
-            'Evidencija obavljenih radova.',
+            '',
             $this->indexContent($rows, $clients, $selectedClientId, $showBilled),
             'work',
             $actions,
@@ -184,16 +184,8 @@ final class WorkLogController extends AdminController
             .work-filters select{width:220px}
             .work-filter-toggle{height:40px;display:inline-flex;align-items:center;gap:8px;border:1px solid #d8e0ec;border-radius:9px;padding:0 16px;background:#fff;color:#14213d;font-weight:800;box-shadow:0 2px 8px rgba(15,23,42,.04);cursor:pointer}
             .work-filter-toggle input{width:16px;height:16px;accent-color:#3f6df6}
-            .work-day{margin-top:18px}
-            .work-day-title{display:flex;align-items:center;gap:8px;margin:0 0 10px;color:#162946;font-weight:800;font-size:15px}
-            .work-day-title .cal{color:#3f6df6;font-size:15px}
             .work-card{padding:14px 16px}
-            .work-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
-            .work-card-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
             .work-card-actions{display:flex;align-items:center;gap:8px}
-            .work-icon-link{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;color:#6f7f97;font-weight:800}
-            .work-icon-link:hover{background:#f2f6ff;color:#1f4ed8}
-            .work-icon-link.danger{color:#e74b4b}
             .work-task{display:grid;grid-template-columns:26px 1fr 72px;gap:8px;align-items:start;padding:7px 0;font-size:13px}
             .work-task + .work-task{border-top:1px solid #eef2f7}
             .work-task-number{color:#8795ad;font-weight:700}
@@ -204,8 +196,8 @@ final class WorkLogController extends AdminController
 
         <form method="get" action="/work-logs" class="work-filters" data-auto-filter>
             <div>
-                <label>Svi klijenti</label>
-                <select class="input" name="client_id">
+                <label for="work-client-filter">Klijent</label>
+                <select class="input" id="work-client-filter" name="client_id">
                     <option value="0">Svi klijenti</option>
                     <?php foreach ($clients as $client): ?>
                         <option value="<?= (int) $client['id'] ?>" <?= $selectedClientId === (int) $client['id'] ? 'selected' : '' ?>>
@@ -240,13 +232,13 @@ final class WorkLogController extends AdminController
         })();
         </script>
 
-        <section>
+        <section class="work-list" aria-label="Evidencija radova">
             <?php if ($groups === []): ?>
                 <div class="panel pad">
                     <div class="muted">Nema radnih sati.</div>
                 </div>
             <?php else: ?>
-                <?php foreach ($groups as $group): ?>
+                <?php foreach (array_values($groups) as $groupIndex => $group): ?>
                     <?php
                     $dateValue = (string) ($group['date'] ?? '');
                     $dateLabel = $this->formatDate($dateValue);
@@ -256,26 +248,19 @@ final class WorkLogController extends AdminController
                     $taskCount = count($group['items'] ?? []);
                     $clientId = (string) ($group['items'][0]['client_id'] ?? '');
                     ?>
-                    <div class="work-day">
-                        <div class="work-day-title">
-                            <span class="cal">📅</span>
-                            <span><?= htmlspecialchars($weekdayLabel, ENT_QUOTES, 'UTF-8') ?>, <?= htmlspecialchars($dateLabel, ENT_QUOTES, 'UTF-8') ?></span>
-                        </div>
-                        <section class="panel work-card">
-                            <div class="work-card-head">
-                                <div class="work-card-meta">
-                                    <span class="chip" style="background:#eaf1ff;color:#1f4ed8"><?= htmlspecialchars((string) $group['client_name'], ENT_QUOTES, 'UTF-8') ?></span>
-                                    <span class="muted">🕒 <?= $totalMinutes ?> min (<?= $totalHours ?> h)</span>
-                                    <span class="chip gray"><?= $taskCount ?> zadataka</span>
-                                </div>
-                                <div class="work-card-actions">
-                                    <a class="work-icon-link" title="Dodaj zadatak" href="/work-logs/create?client_id=<?= urlencode($clientId) ?>&work_date=<?= urlencode($dateValue) ?>">+</a>
-                                    <a class="work-icon-link" title="Uredi dan" href="/work-logs/create?client_id=<?= urlencode($clientId) ?>&work_date=<?= urlencode($dateValue) ?>">✎</a>
-                                    <a class="work-icon-link danger" title="Obriši dan" href="/work-logs/delete-day?client_id=<?= urlencode($clientId) ?>&work_date=<?= urlencode($dateValue) ?>" onclick="return confirm('Obrisati sve radove za ovaj dan i klijenta?')">🗑</a>
-                                </div>
+                    <section class="panel work-card">
+                        <details<?= $groupIndex === 0 ? ' open' : '' ?>>
+                            <summary class="work-card-summary">
+                                <span class="work-card-date"><?= htmlspecialchars($weekdayLabel, ENT_QUOTES, 'UTF-8') ?><br><time datetime="<?= htmlspecialchars($dateValue, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($dateLabel, ENT_QUOTES, 'UTF-8') ?></time></span>
+                                <span class="work-card-client"><?= htmlspecialchars((string) $group['client_name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="work-card-time"><?= $totalHours ?> h <small><?= $totalMinutes ?> min · Zadaci: <?= $taskCount ?></small></span>
+                            </summary>
+                            <div class="work-card-actions">
+                                <a class="chip" href="/work-logs/create?client_id=<?= urlencode($clientId) ?>&work_date=<?= urlencode($dateValue) ?>">Uredi dan ili dodaj zadatak</a>
+                                <a class="chip contracts-action-danger" href="/work-logs/delete-day?client_id=<?= urlencode($clientId) ?>&work_date=<?= urlencode($dateValue) ?>" onclick="return confirm('Obrisati sve radove za ovaj dan i klijenta?')">Obriši dan</a>
                             </div>
 
-                            <div style="margin-top:10px">
+                            <div class="work-card-details">
                                 <?php foreach ($group['items'] as $index => $item): ?>
                                     <div class="work-task">
                                         <div class="work-task-number"><?= (int) $index + 1 ?>.</div>
@@ -289,8 +274,8 @@ final class WorkLogController extends AdminController
                                     </div>
                                 <?php endforeach; ?>
                             </div>
-                        </section>
-                    </div>
+                        </details>
+                    </section>
                 <?php endforeach; ?>
             <?php endif; ?>
         </section>

@@ -219,18 +219,16 @@ final class ContractController extends AdminController
             <table>
                 <thead>
                 <tr>
-                    <th>Klijent</th>
-                    <th>Naziv</th>
-                    <th>Razdoblje</th>
+                    <th>Ugovor i klijent</th>
+                    <th>Datum isteka</th>
                     <th>Status</th>
-                    <th>Vrijednost</th>
-                    <th>Održavanje</th>
-                    <th>Akcije</th>
+                    <th>Vrijednost i održavanje</th>
+                    <th>Radnje</th>
                 </tr>
                 </thead>
                 <tbody>
                 <?php if ($rows === []): ?>
-                    <tr><td colspan="7" class="muted">Nema ugovora za odabrane filtere.</td></tr>
+                    <tr><td colspan="5" class="muted">Nema ugovora za odabrane filtre.</td></tr>
                 <?php else: ?>
                     <?php foreach ($rows as $row): ?>
                         <?php
@@ -246,10 +244,10 @@ final class ContractController extends AdminController
                         ]);
                         ?>
                         <tr>
-                            <td><strong><?= htmlspecialchars((string) ($row['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong></td>
                             <td>
                                 <div class="contracts-name">
                                     <strong><?= htmlspecialchars((string) ($row['contract_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <span class="muted"><?= htmlspecialchars((string) ($row['client_name'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php if (!empty($row['contract_number'])): ?>
                                         <span class="contracts-number">Br. <?= htmlspecialchars((string) $row['contract_number'], ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php endif; ?>
@@ -257,13 +255,15 @@ final class ContractController extends AdminController
                             </td>
                             <td>
                                 <div class="contracts-dates">
-                                    <span class="contracts-start">od <?= htmlspecialchars($this->formatDate((string) ($row['start_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
-                                    <strong>do <?= htmlspecialchars($this->formatDate((string) ($row['end_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <strong><?= htmlspecialchars($this->formatDate((string) ($row['end_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></strong>
+                                    <span class="contracts-start">Početak <?= htmlspecialchars($this->formatDate((string) ($row['start_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
                                 </div>
                             </td>
                             <td><span class="chip <?= (string) ($row['status'] ?? '') === 'active' ? 'green' : 'gray' ?>"><?= htmlspecialchars($this->statusLabel((string) ($row['status'] ?? 'active')), ENT_QUOTES, 'UTF-8') ?></span></td>
-                            <td class="money-value"><?= number_format((float) ($row['value'] ?? 0), 2, ',', '.') ?> €</td>
-                            <td><?= htmlspecialchars($this->maintenanceLabel((string) ($row['maintenance_billing_period'] ?? 'none')), ENT_QUOTES, 'UTF-8') ?></td>
+                            <td>
+                                <span class="money-value"><?= number_format((float) ($row['value'] ?? 0), 2, ',', '.') ?> €</span>
+                                <span class="contracts-secondary">Održavanje: <?= htmlspecialchars($this->maintenanceLabel((string) ($row['maintenance_billing_period'] ?? 'none')), ENT_QUOTES, 'UTF-8') ?></span>
+                            </td>
                             <td>
                                 <div class="contracts-actions">
                                     <a class="chip" href="<?= htmlspecialchars($editUrl, ENT_QUOTES, 'UTF-8') ?>">Uredi</a>

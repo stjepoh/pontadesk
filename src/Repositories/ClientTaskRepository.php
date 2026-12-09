@@ -25,21 +25,28 @@ final class ClientTaskRepository
             ->fetchAll();
     }
 
-    public function create(int $clientId, string $title, string $priority = 'normal'): void
+    public function create(int $clientId, string $title, string $priority = 'normal', ?int $seriesId = null, ?string $scheduledFor = null): void
     {
         if (!$this->dbAvailable()) {
             throw new \RuntimeException('Database not configured.');
         }
 
         $stmt = Connection::pdo()->prepare(
-            'INSERT INTO client_tasks (client_id, title, notes, done, done_date, priority)
-             VALUES (:client_id, :title, NULL, 0, NULL, :priority)'
+            'INSERT INTO client_tasks (client_id, title, priority, series_id, scheduled_for)
+             VALUES (:client_id, :title, :priority, :series_id, :scheduled_for)'
         );
         $stmt->execute([
             'client_id' => $clientId,
             'title' => $title,
-            'priority' => in_array($priority, ['low', 'normal', 'high'], true) ? $priority : 'normal',
+            'priority' => self::priority($priority),
+            'series_id' => $seriesId,
+            'scheduled_for' => $scheduledFor,
         ]);
+    }
+
+    public static function priority(string $priority): string
+    {
+        return in_array($priority, ['low', 'normal', 'high'], true) ? $priority : 'normal';
     }
 
     public function toggle(int $id): void

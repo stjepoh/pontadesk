@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 
 use App\Repositories\ClientRepository;
 use App\Repositories\ClientTaskRepository;
+use App\Repositories\RecurringClientTaskRepository;
 
 final class ClientTaskController extends AdminController
 {
@@ -13,12 +14,14 @@ final class ClientTaskController extends AdminController
         $this->requireAdmin();
 
         $clients = (new ClientRepository())->all();
+        $recurring = new RecurringClientTaskRepository();
+        $recurring->generateDue();
         $tasks = (new ClientTaskRepository())->all();
         $status = (string) ($_GET['status'] ?? 'all');
         $clientId = (int) ($_GET['client_id'] ?? 0);
 
         $openAddForm = $clientId > 0 && (string) ($_GET['add'] ?? '') === '1';
-        $content = $this->content($clients, $tasks, $status, $clientId, $openAddForm, $openAddForm && ($_GET['from_client'] ?? '') === '1');
+        $content = $this->content($clients, $tasks, $status, $clientId, $openAddForm, $openAddForm && ($_GET['from_client'] ?? '') === '1', $recurring->activeByClient());
         $this->renderPage(
             'Zadaci po klijentima',
             $this->subtitle($tasks),
@@ -36,10 +39,34 @@ final class ClientTaskController extends AdminController
         $clientId = (int) ($_POST['client_id'] ?? 0);
         $title = trim((string) ($_POST['title'] ?? ''));
         $priority = (string) ($_POST['priority'] ?? 'normal');
+        $cadence = (string) ($_POST['cadence'] ?? '');
+        $fromClient = ($_POST['from_client'] ?? '') === '1';
+
+        if (isset($_POST['stop_series']) || $cadence !== '') {
+            $token = $_POST['series_token'] ?? null;
+            if (!is_string($token) || !isset($_SESSION['task_series_token']) || !hash_equals($_SESSION['task_series_token'], $token)) {
+                http_response_code(400);
+                exit('Zahtjev za ponavljanje nije valjan.');
+            }
+        }
+        if (isset($_POST['stop_series'])) {
+            (new RecurringClientTaskRepository())->stop((int) $_POST['stop_series'], $clientId);
+            $this->redirect($this->backUrl($clientId));
+        }
 
         if ($clientId > 0 && $title !== '') {
-            (new ClientTaskRepository())->create($clientId, $title, $priority);
-            if (($_POST['from_client'] ?? '') === '1') {
+            if ($cadence === '') {
+                (new ClientTaskRepository())->create($clientId, $title, $priority);
+            } else {
+                try {
+                    (new RecurringClientTaskRepository())->create($clientId, $title, $priority, $cadence, trim((string) ($_POST['first_date'] ?? '')));
+                } catch (\DomainException $error) {
+                    $_SESSION['task_series_error'] = $error->getMessage();
+                    $_SESSION['task_series_draft'] = compact('clientId', 'title', 'priority', 'cadence') + ['firstDate' => (string) ($_POST['first_date'] ?? '')];
+                    $this->redirect('/tasks?' . http_build_query(['client_id' => $clientId, 'add' => 1, 'from_client' => $fromClient ? 1 : 0]));
+                }
+            }
+            if ($fromClient) {
                 $this->redirect('/clients/detail?id=' . $clientId);
             }
         }
@@ -73,9 +100,13 @@ final class ClientTaskController extends AdminController
         $this->redirect($this->backUrl($clientId));
     }
 
-    private function content(array $clients, array $tasks, string $status, int $clientId, bool $openAddForm, bool $fromClient = false): string
+    private function content(array $clients, array $tasks, string $status, int $clientId, bool $openAddForm, bool $fromClient = false, array $seriesByClient = []): string
     {
         $groups = $this->groups($clients, $tasks, $status, $clientId);
+        $token = $_SESSION['task_series_token'] ??= bin2hex(random_bytes(32));
+        $seriesError = $_SESSION['task_series_error'] ?? '';
+        $draft = $_SESSION['task_series_draft'] ?? [];
+        unset($_SESSION['task_series_error'], $_SESSION['task_series_draft']);
         $openCount = count(array_filter($tasks, static fn(array $task): bool => (int) ($task['done'] ?? 0) === 0));
         $statusUrl = static fn(string $newStatus): string => '/tasks?' . http_build_query([
             'status' => $newStatus,
@@ -119,6 +150,11 @@ final class ClientTaskController extends AdminController
             .todo-add summary::-webkit-details-marker{display:none}
             .todo-add-form{display:grid;grid-template-columns:1fr 110px auto;gap:8px;align-items:center;padding:4px 0 8px}
             .todo-add-form .input,.todo-add-form select{height:34px;border-radius:8px;font-size:12px;padding:7px 10px}
+            .todo-recurrence{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:4px}
+            .todo-recurrence label{font-size:12px}
+            .todo-series{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0}
+            .todo-series-list{border-bottom:1px solid var(--line);margin:0 0 6px;padding:6px 0;list-style:none}
+            .todo-series .btn{min-height:28px;padding:3px 8px;font-size:12px}
             .todo-empty{padding:8px 0 10px;color:#b0bdce;font-size:12px}
             @media (max-width:760px){.todo-page{max-width:none}.todo-toolbar{align-items:stretch}.todo-filters,.todo-client-filter{width:100%}.todo-tab{flex:1}.todo-card-head{grid-template-columns:16px 1fr;min-height:50px;height:auto;padding:10px 14px}.todo-done-count,.todo-progress{grid-column:2}.todo-row{grid-template-columns:22px 16px 1fr}.todo-date,.todo-delete{grid-column:3;text-align:left}.todo-add-form{grid-template-columns:1fr}.todo-add-form .btn{width:100%}}
         </style>
@@ -148,6 +184,9 @@ final class ClientTaskController extends AdminController
                 $clientTasks = $group['tasks'];
                 $done = (int) $group['done'];
                 $total = (int) $group['total'];
+                $clientKey = (int) $client['id'];
+                $series = $seriesByClient[$clientKey] ?? [];
+                $clientDraft = ($draft['clientId'] ?? null) === $clientKey ? $draft : [];
                 $progress = $total > 0 ? (int) round(($done / $total) * 100) : 0;
                 ?>
                 <article class="panel todo-card">
@@ -165,16 +204,53 @@ final class ClientTaskController extends AdminController
                             <summary>+ Dodaj zadatak</summary>
                             <form method="post" action="/tasks" class="todo-add-form">
                                 <input type="hidden" name="client_id" value="<?= (int) $client['id'] ?>">
+                                <input type="hidden" name="series_token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
                                 <?php if ($fromClient): ?><input type="hidden" name="from_client" value="1"><?php endif; ?>
-                                <input class="input" name="title" required placeholder="Upiši novi zadatak...">
-                                <select class="input" name="priority">
+                                <input class="input" name="title" required maxlength="191" aria-label="Naziv zadatka" placeholder="Upiši novi zadatak…" value="<?= htmlspecialchars($clientDraft['title'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <select class="input" name="priority" aria-label="Prioritet">
                                     <option value="normal">Normalno</option>
-                                    <option value="high">Hitno</option>
-                                    <option value="low">Nisko</option>
+                                    <option value="high" <?= ($clientDraft['priority'] ?? '') === 'high' ? 'selected' : '' ?>>Hitno</option>
+                                    <option value="low" <?= ($clientDraft['priority'] ?? '') === 'low' ? 'selected' : '' ?>>Nisko</option>
                                 </select>
                                 <button class="btn" type="submit">Dodaj</button>
+                                <div class="todo-recurrence">
+                                    <label>Ponavljanje
+                                        <select class="input" name="cadence">
+                                            <option value="">Bez ponavljanja</option>
+                                            <?php foreach (RecurringClientTaskRepository::CADENCES as $value => $label): ?>
+                                                <option value="<?= $value ?>" <?= ($clientDraft['cadence'] ?? '') === $value ? 'selected' : '' ?>><?= $label ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </label>
+                                    <label>Datum prvog zadatka
+                                        <input class="input" type="date" name="first_date" min="<?= date('Y-m-d') ?>" value="<?= htmlspecialchars($clientDraft['firstDate'] ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
+                                    </label>
+                                </div>
+                                <?php if ($clientDraft !== [] && $seriesError !== ''): ?>
+                                    <p class="muted" role="alert" style="grid-column:1/-1"><?= htmlspecialchars($seriesError, ENT_QUOTES, 'UTF-8') ?></p>
+                                <?php endif; ?>
                             </form>
                         </details>
+                        <?php if ($series !== []): ?>
+                            <details>
+                                <summary>Ponavljajući zadaci (<?= count($series) ?>)</summary>
+                                <ul class="todo-series-list">
+                                    <?php foreach ($series as $schedule): ?>
+                                        <li class="todo-series">
+                                            <div>
+                                                <strong><?= htmlspecialchars($schedule['title'], ENT_QUOTES, 'UTF-8') ?></strong>
+                                                <div class="muted"><?= RecurringClientTaskRepository::CADENCES[$schedule['cadence']] ?> · Sljedeći <?= $this->formatDate($schedule['next_date']) ?></div>
+                                            </div>
+                                            <form method="post" action="/tasks">
+                                                <input type="hidden" name="client_id" value="<?= $clientKey ?>">
+                                                <input type="hidden" name="series_token" value="<?= htmlspecialchars($token, ENT_QUOTES, 'UTF-8') ?>">
+                                                <button class="btn secondary" type="submit" name="stop_series" value="<?= (int) $schedule['id'] ?>">Zaustavi ponavljanje</button>
+                                            </form>
+                                        </li>
+                                    <?php endforeach; ?>
+                                </ul>
+                            </details>
+                        <?php endif; ?>
                         <?php if ($clientTasks === []): ?>
                             <div class="todo-empty">Nema zadataka za odabrani filter.</div>
                         <?php endif; ?>
@@ -187,7 +263,12 @@ final class ClientTaskController extends AdminController
                                     <button class="todo-toggle" type="submit" title="<?= $isDone ? 'Vrati u neodrađeno' : 'Označi odrađeno' ?>"><?= $isDone ? '✓' : '' ?></button>
                                 </form>
                                 <span class="todo-priority <?= (string) ($task['priority'] ?? '') === 'high' ? 'high' : '' ?>">⚐</span>
-                                <span><?= htmlspecialchars((string) ($task['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span>
+                                <span>
+                                    <?= htmlspecialchars((string) ($task['title'] ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                    <?php if (!empty($task['scheduled_for'])): ?>
+                                        <small class="muted"> · <?= htmlspecialchars($this->formatDate($task['scheduled_for']), ENT_QUOTES, 'UTF-8') ?></small>
+                                    <?php endif; ?>
+                                </span>
                                 <span class="todo-date"><?= htmlspecialchars($this->shortDate((string) ($task['done_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></span>
                                 <form method="post" action="/tasks/delete" onsubmit="return confirm('Obrisati ovaj zadatak?')">
                                     <input type="hidden" name="id" value="<?= (int) $task['id'] ?>">

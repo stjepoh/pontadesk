@@ -7,6 +7,7 @@ use App\Database\Connection;
 use App\Repositories\ClientRepository;
 use App\Repositories\ContractRepository;
 use App\Repositories\NotificationRepository;
+use App\Repositories\RecurringClientTaskRepository;
 use App\Repositories\WorkLogRepository;
 use App\Support\WorkLogBilling;
 use Throwable;
@@ -650,6 +651,7 @@ final class DashboardController extends AdminController
     {
         if ((string) getenv('DB_DATABASE') !== '') {
             try {
+                (new RecurringClientTaskRepository())->generateDue();
                 $rows = Connection::pdo()->query(
                     'SELECT client_tasks.title, clients.name AS client_name, client_tasks.priority
                      FROM client_tasks

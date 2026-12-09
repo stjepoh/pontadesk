@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Client;
+use App\Repositories\ClientNoteRepository;
 use App\Repositories\ClientRepository;
 use App\Repositories\ContractRepository;
 use App\Repositories\WorkLogRepository;
@@ -45,11 +46,13 @@ final class ClientController extends AdminController
 
         $contracts = (new ContractRepository())->all('all', $id);
         $workLogs = array_values(array_filter((new WorkLogRepository())->all(), static fn(array $row): bool => (int) ($row['client_id'] ?? 0) === $id));
+        $query = is_string($_GET['history'] ?? null) ? trim($_GET['history']) : '';
+        $matches = $query === '' ? [] : $this->searchHistory($query, $workLogs, (new ClientNoteRepository())->forClient($id));
         $actions = '<a class="btn" href="/work-logs/create?client_id=' . $id . '&amp;from_client=1">Novi rad</a>'
             . '<a class="btn secondary" href="/tasks?client_id=' . $id . '&amp;add=1&amp;from_client=1">Novi zadatak</a>'
             . '<a class="btn secondary" href="/notes/client?client_id=' . $id . '&amp;add=1&amp;from_client=1">Nova bilješka</a>';
 
-        $this->renderPage((string) $client['name'], 'Detaljan prikaz klijenta, ugovora i rada.', $this->detailContent($client, $contracts, $workLogs), 'clients', $actions);
+        $this->renderPage((string) $client['name'], 'Detaljan prikaz klijenta, ugovora i rada.', $this->detailContent($client, $contracts, $workLogs, $query, $matches), 'clients', $actions);
     }
 
     public function edit(): void
@@ -217,10 +220,50 @@ final class ClientController extends AdminController
         return (string) ob_get_clean();
     }
 
-    private function detailContent(array $client, array $contracts, array $workLogs): string
+    private function detailContent(array $client, array $contracts, array $workLogs, string $query = '', array $matches = []): string
     {
         ob_start();
         ?>
+        <section class="panel pad client-history" id="client-history" aria-labelledby="client-history-title">
+            <div class="section-title"><h2 id="client-history-title">Povijest klijenta</h2></div>
+            <form class="searchbar" method="get" action="/clients/detail#client-history" role="search">
+                <input type="hidden" name="id" value="<?= (int) $client['id'] ?>">
+                <div class="searchwrap">
+                    <span class="searchicon" aria-hidden="true">⌕</span>
+                    <input class="input" type="search" name="history" aria-label="Pretraži radove i bilješke" placeholder="Pretraži radove i bilješke…" value="<?= htmlspecialchars($query, ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+                <button class="btn" type="submit">Pretraži</button>
+                <?php if ($query !== ''): ?>
+                    <a class="btn secondary" href="/clients/detail?id=<?= (int) $client['id'] ?>#client-history">Očisti pretragu</a>
+                <?php endif; ?>
+            </form>
+
+            <?php if ($query !== '' && $matches === []): ?>
+                <p class="muted" role="status">Nema radova ni bilješki za upisani pojam.</p>
+            <?php elseif ($matches !== []): ?>
+                <p class="muted">Pronađeno zapisa: <?= count($matches) ?></p>
+                <ul class="client-history-results">
+                    <?php foreach ($matches as $match): ?>
+                        <?php $date = $this->formatDate($match['date']); ?>
+                        <li>
+                            <div class="client-history-meta">
+                                <span class="chip <?= $match['type'] === 'Rad' ? 'gray' : '' ?>"><?= $match['type'] ?></span>
+                                <?php if ($date !== ''): ?>
+                                    <time datetime="<?= htmlspecialchars(substr($match['date'], 0, 10), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($date, ENT_QUOTES, 'UTF-8') ?></time>
+                                <?php else: ?>
+                                    <span>Bez datuma</span>
+                                <?php endif; ?>
+                            </div>
+                            <?php if ($match['title'] !== ''): ?>
+                                <strong><?= htmlspecialchars($match['title'], ENT_QUOTES, 'UTF-8') ?></strong>
+                            <?php endif; ?>
+                            <div class="client-history-text"><?= htmlspecialchars($match['text'], ENT_QUOTES, 'UTF-8') ?></div>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </section>
+
         <div class="grid-2">
             <section class="panel pad">
                 <div class="section-title"><h2>Osnovni podaci</h2><a class="muted" href="/clients/edit?id=<?= (int) $client['id'] ?>">Uredi</a></div>
@@ -280,7 +323,7 @@ final class ClientController extends AdminController
                     <?php else: foreach ($workLogs as $row): ?>
                         <div class="mini-item">
                             <div>
-                                <strong><?= htmlspecialchars($this->formatDate((string) ($row['date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></strong>
+                                <strong><?= htmlspecialchars($this->formatDate((string) ($row['work_date'] ?? '')), ENT_QUOTES, 'UTF-8') ?></strong>
                                 <div class="muted"><?= htmlspecialchars((string) ($row['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
                             </div>
                             <span class="chip <?= !empty($row['billed']) ? 'green' : 'gray' ?>"><?= (int) ($row['duration_minutes'] ?? 0) ?> min</span>
@@ -291,5 +334,27 @@ final class ClientController extends AdminController
         </div>
         <?php
         return (string) ob_get_clean();
+    }
+
+    private function searchHistory(string $query, array $workLogs, array $notes): array
+    {
+        $matches = [];
+        $pattern = '~' . preg_quote($query, '~') . '~iu';
+        foreach ($workLogs as $row) {
+            $text = (string) ($row['description'] ?? '');
+            if (preg_match($pattern, $text) === 1) {
+                $matches[] = ['type' => 'Rad', 'date' => (string) ($row['work_date'] ?? ''), 'title' => '', 'text' => $text];
+            }
+        }
+        foreach ($notes as $row) {
+            $title = (string) ($row['title'] ?? '');
+            $text = (string) ($row['content'] ?? '');
+            if (preg_match($pattern, $title) === 1 || preg_match($pattern, $text) === 1) {
+                $matches[] = ['type' => 'Bilješka', 'date' => (string) ($row['created_at'] ?? $row['updated_at'] ?? ''), 'title' => $title, 'text' => $text];
+            }
+        }
+
+        usort($matches, static fn(array $a, array $b): int => strcmp($b['date'], $a['date']));
+        return $matches;
     }
 }
